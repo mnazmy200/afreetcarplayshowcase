@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="/afreetcarplayshowcase/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="A new Flutter project.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="afreetcarplayshowcase">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>afreetcarplayshowcase</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <!-- Early Access: Cloudflare Turnstile (anti-bot). Only the public site key is used in the page. -->
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  <script>
+    // Returns a Promise with a Turnstile token. A challenge box appears only when Cloudflare needs one.
+    window.afreetTurnstile = function (siteKey, lang) {
+      return new Promise(function (resolve, reject) {
+        var started = Date.now();
+        (function waitForApi() {
+          if (window.turnstile) return run();
+          if (Date.now() - started > 15000) return reject(new Error('turnstile_unavailable'));
+          setTimeout(waitForApi, 100);
+        })();
+        function run() {
+          var box = document.getElementById('afreet-turnstile');
+          if (!box) {
+            box = document.createElement('div');
+            box.id = 'afreet-turnstile';
+            box.setAttribute('style', 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647');
+            document.body.appendChild(box);
+          }
+          box.innerHTML = '';
+          var id = null, done = false;
+          function finish(ok, value) {
+            if (done) return;
+            done = true;
+            try { if (id !== null) window.turnstile.remove(id); } catch (e) {}
+            box.innerHTML = '';
+            if (ok) resolve(value); else reject(new Error(value));
+          }
+          id = window.turnstile.render(box, {
+            sitekey: siteKey,
+            language: lang || 'auto',
+            action: 'early_access',
+            appearance: 'interaction-only',
+            callback: function (token) { finish(true, token); },
+            'error-callback': function () { finish(false, 'turnstile_error'); return true; },
+            'expired-callback': function () { finish(false, 'turnstile_expired'); },
+            'timeout-callback': function () { finish(false, 'turnstile_timeout'); }
+          });
+          setTimeout(function () { finish(false, 'turnstile_timeout'); }, 120000);
+        }
+      });
+    };
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
