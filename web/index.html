@@ -41,6 +41,50 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <!-- Early Access: Cloudflare Turnstile (anti-bot). Only the public site key is used in the page. -->
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  <script>
+    // Returns a Promise with a Turnstile token. A challenge box appears only when Cloudflare needs one.
+    window.afreetTurnstile = function (siteKey, lang) {
+      return new Promise(function (resolve, reject) {
+        var started = Date.now();
+        (function waitForApi() {
+          if (window.turnstile) return run();
+          if (Date.now() - started > 15000) return reject(new Error('turnstile_unavailable'));
+          setTimeout(waitForApi, 100);
+        })();
+        function run() {
+          var box = document.getElementById('afreet-turnstile');
+          if (!box) {
+            box = document.createElement('div');
+            box.id = 'afreet-turnstile';
+            box.setAttribute('style', 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647');
+            document.body.appendChild(box);
+          }
+          box.innerHTML = '';
+          var id = null, done = false;
+          function finish(ok, value) {
+            if (done) return;
+            done = true;
+            try { if (id !== null) window.turnstile.remove(id); } catch (e) {}
+            box.innerHTML = '';
+            if (ok) resolve(value); else reject(new Error(value));
+          }
+          id = window.turnstile.render(box, {
+            sitekey: siteKey,
+            language: lang || 'auto',
+            action: 'early_access',
+            appearance: 'interaction-only',
+            callback: function (token) { finish(true, token); },
+            'error-callback': function () { finish(false, 'turnstile_error'); return true; },
+            'expired-callback': function () { finish(false, 'turnstile_expired'); },
+            'timeout-callback': function () { finish(false, 'turnstile_timeout'); }
+          });
+          setTimeout(function () { finish(false, 'turnstile_timeout'); }, 120000);
+        }
+      });
+    };
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

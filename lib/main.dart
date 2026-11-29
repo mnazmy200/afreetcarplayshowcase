@@ -1,7 +1,8 @@
 // =============================================================================================
 //  AFREET - product showcase page (Flutter Web, single file, English + Arabic)
 // ---------------------------------------------------------------------------------------------
-//  Stand-alone: not part of the app. Only the Flutter SDK is needed (no packages, no assets).
+//  Stand-alone: not part of the app. Packages: http (early access form). Assets: none.
+//  Early access: lib/early_access/ + web/index.html (Turnstile). Configure with --dart-define-from-file=.env
 //
 //    flutter create afreet_site && cd afreet_site
 //    copy this file over lib/main.dart
@@ -13,7 +14,12 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+
+import 'early_access/early_access_client.dart';
+import 'open_url.dart';
+import 'whatsapp.dart';
 
 void main() => runApp(const ShowcaseApp());
 
@@ -41,27 +47,24 @@ class Brand {
 
 // ============================================================================ offer (edit these)
 
-/// Prices and policy numbers used everywhere on the page. Change them here only.
+/// Prices (Egyptian pounds) and policy numbers used everywhere on the page. Change them here only.
+/// Licenses are bought via WhatsApp; the website takes no online payments.
 class Offer {
   Offer._();
-  static const currency = '\$';
-  static const monthly = 4.99;
-  static const yearly = 14.99;
-  static const lifetime = 24.99;
-  static const trialDays = 3;
-  static const refundDays = 14;
+  static const monthly = 99;
+  static const yearly = 499;
+  static const lifetime = 999;
+  static const trialDays = 1; // the app's free trial is 24 hours
 
-  static String money(double v) => '$currency${v.toStringAsFixed(2)}';
-  static int get paybackMonths => (lifetime / monthly).ceil();
-  static int get yearSavePct => ((1 - yearly / (monthly * 12)) * 100).round();
+  /// "999 EGP" / "999 جنيه"
+  static String money(int v, String lang) => lang == 'ar' ? '$v جنيه' : '$v EGP';
 }
 
 enum Plan { month, year, lifetime }
 
 extension _PlanX on Plan {
-  double get price => switch (this) { Plan.month => Offer.monthly, Plan.year => Offer.yearly, Plan.lifetime => Offer.lifetime };
+  int get price => switch (this) { Plan.month => Offer.monthly, Plan.year => Offer.yearly, Plan.lifetime => Offer.lifetime };
   String get nameKey => switch (this) { Plan.month => 'plan_month', Plan.year => 'plan_year', Plan.lifetime => 'plan_life' };
-  String get noteKey => '${nameKey}_note';
   String get periodKey => switch (this) { Plan.month => 'per_month', Plan.year => 'per_year', Plan.lifetime => 'per_life' };
 }
 
@@ -82,13 +85,47 @@ const Map<String, Map<String, String>> _t = {
     'hero_title': 'Your car, smarter.\nYour phone, at its best.',
     'hero_sub':
     'Afreet turns your phone into a beautiful car companion: a premium launcher on your Android Auto screen, live radio from around the world, a pro speedometer, smart parking, vehicle maintenance and your own media library - all in English and Arabic.',
-    'cta_primary': 'Start free trial',
+    'cta_primary': 'Get Early Access',
     'cta_secondary': 'Explore features',
+    // ---- early access
+    'ea_kicker': 'EARLY ACCESS',
+    'ea_title': 'Get Early Access to Afreetplay',
+    'ea_sub': 'Be among the first to experience Afreetplay.',
+    'ea_label': 'Enter your email address',
+    'ea_hint': 'Use the email of the Google account you use on Google Play.',
+    'ea_btn': 'Get Early Access',
+    'ea_loading': 'Sending your invitation...',
+    'ea_success': "You're on the list! Check your inbox for your invitation.",
+    'ea_duplicate': "You're already registered. Check your inbox for your invitation.",
+    'ea_error': 'Something went wrong. Please try again.',
+    'ea_invalid': 'Please enter a valid email address.',
+    'ea_captcha': "We couldn't complete the security check. Please try again.",
+    'ea_rate': 'Too many attempts. Please wait a few minutes and try again.',
+    'ea_spam': "Can't find it? Check your spam or promotions folder.",
+    'ea_privacy': 'We use your email only to send your Afreetplay early access invitation.',
+    'ea_steps': 'What happens next',
+    'ea_s1': 'You get an email confirming your 1-day free trial (24 hours)',
+    'ea_s2': 'Download Afreet from Google Play with the same Google account you registered with',
     'stat_1': 'Radio stations worldwide',
     'stat_2': 'Car clock designs',
     'stat_3': 'Accent palettes',
     'stat_4': 'Languages, full RTL',
     'feat_kicker': 'EVERYTHING IN ONE APP',
+    'inside_kicker': 'INSIDE AFREET',
+    'inside_title': 'Explore Afreet',
+    'inside_sub': 'See Afreet on wide and tall car displays. Swipe to see more.',
+    'shot_dashboard_t': 'Your car dashboard',
+    'shot_dashboard_d': 'YouTube search, continue watching, media shortcuts, weather, speed and vehicle maintenance on one screen.',
+    'shot_home_t': 'Afreet home on a tall screen',
+    'shot_home_d': 'Clock with the Arabic date, Cairo weather, radio, YouTube search and quick media cards.',
+    'shot_flip_t': 'Flip clock',
+    'shot_flip_d': 'A large flip-style clock with the date.',
+    'shot_hourscale_t': 'Hour-scale clock',
+    'shot_hourscale_d': 'Glowing digital time with an hour bar and the date.',
+    'shot_analog_t': 'Classic analog clock',
+    'shot_analog_d': 'A bold analog clock face with the day of the month.',
+    'shot_ring_t': 'Neon ring clock',
+    'shot_ring_d': 'Neon rings around the time, with the date and a day-progress percentage.',
     'feat_title': 'Built for the road, designed for you',
     'f_auto_t': 'Android Auto launcher',
     'f_auto_d': 'A premium, glanceable home on your car screen: clock, weather, radio, speed and your favourite tools one tap away.',
@@ -174,8 +211,6 @@ const Map<String, Map<String, String>> _t = {
     'faq_title': 'Questions, answered',
     'q1': 'Does Afreet work with Android Auto?',
     'a1': 'Yes. Afreet is an Android Auto app with its own premium launcher, radio, speed, weather, parking, maintenance, clocks and more.',
-    'q2': 'Can I watch my videos on the car screen?',
-    'a2': 'Android Auto does not allow apps to play video on the car display, so My Videos plays on your phone. Your library and playlists stay ready.',
     'q3': 'Is Arabic fully supported?',
     'a3': 'Yes - every screen is available in Arabic and English, with a complete right-to-left layout.',
     'q4': 'Is there a free trial?',
@@ -190,48 +225,19 @@ const Map<String, Map<String, String>> _t = {
     'nav_pricing': 'Pricing',
     'cta_buy': 'Get lifetime access',
     'hero_price': 'Lifetime license {price} · pay once, no subscription',
-    'trust_1': 'One-time payment',
-    'trust_2': 'Key delivered instantly',
-    'trust_3': '{refund}-day money-back',
+    'trust_1': 'Free 1-day trial (24 hours)',
     'price_kicker': 'SIMPLE, HONEST PRICING',
     'price_title': 'Pick your pass. Keep every feature.',
-    'price_sub': 'Every plan unlocks the full app - Android Auto launcher, radio, Speed Pro, parking, media and more. No ads, no subscriptions, no surprises.',
-    'plan_month': '1 Month',
-    'plan_month_note': '30 days of full access',
-    'plan_year': '1 Year',
-    'plan_year_note': 'Just {pm} per month',
+    'price_sub': 'Every plan unlocks the full app - Android Auto launcher, radio, Speed Pro, parking, media and more. Try it free first, then pick the plan that suits you.',
+    'plan_month': 'Monthly',
+    'plan_year': 'Yearly',
     'plan_life': 'Lifetime',
-    'plan_life_note': 'Pay once, drive forever',
-    'per_month': '/ 30 days',
-    'per_year': '/ year',
-    'per_life': 'one-time',
-    'badge_popular': 'MOST POPULAR · BEST VALUE',
-    'save': 'Save {pct}% vs monthly',
-    'life_payback': 'Pays for itself in {n} months',
+    'per_month': 'per month',
+    'per_year': 'per year',
+    'per_life': 'one-time payment',
     'pf_all': 'Every feature unlocked',
-    'pf_noads': 'No ads, ever',
     'pf_auto': 'Android Auto launcher & car screens',
     'pf_media': 'Radio, YouTube, IPTV & My Videos',
-    'pf_updates_year': 'Free updates for 12 months',
-    'pf_updates_life': 'Free updates for life',
-    'pf_support': 'Priority support',
-    'pf_once': 'One payment, no renewals',
-    'choose': 'Choose plan',
-    'choose_life': 'Get Lifetime',
-    'secure_1': 'Encrypted checkout',
-    'secure_2': 'Key by email instantly',
-    'secure_3': '{refund}-day money-back',
-    'secure_4': '1 license = 1 phone, transferable',
-    'buy_kicker': 'HOW BUYING WORKS',
-    'buy_title': 'From checkout to car screen in a minute',
-    'buy_1_t': 'Pay securely',
-    'buy_1_d': 'Choose a plan and check out in under a minute.',
-    'buy_2_t': 'Get your key',
-    'buy_2_d': 'Your license key appears on screen and lands in your inbox.',
-    'buy_3_t': 'Activate in the app',
-    'buy_3_d': 'Open Afreet, tap Activate and paste the key.',
-    'buy_4_t': 'Enjoy the drive',
-    'buy_4_d': 'Everything unlocks instantly - on the phone and in the car.',
     'cmp_kicker': 'TRIAL VS LICENSE',
     'cmp_title': 'Loved the trial? Keep the magic.',
     'cmp_feature': 'What you get',
@@ -239,15 +245,10 @@ const Map<String, Map<String, String>> _t = {
     'cmp_pro': 'Licensed',
     'cmp_r1': 'All features & car screens',
     'cmp_r2': 'Access',
-    'cmp_r2_trial': '{days} days',
+    'cmp_r2_trial': '24 hours',
     'cmp_r2_pro': 'Up to lifetime',
     'cmp_r3': 'Free updates',
-    'cmp_r4': 'Priority support',
     'cmp_r5': 'Keeps working after the trial',
-    'g_kicker': 'ZERO RISK',
-    'g_days': 'DAYS',
-    'g_title': '{refund}-day money-back guarantee',
-    'g_sub': 'Use Afreet with a full license for {refund} days. If it is not for you, contact us and we refund you in full - no questions asked.',
     'conf_kicker': 'WHY BUY WITH CONFIDENCE',
     'conf_title': 'Built to be worth every cent',
     'c1_t': 'Try before you buy',
@@ -256,47 +257,22 @@ const Map<String, Map<String, String>> _t = {
     'c2_d': 'Lifetime means lifetime. One payment, no renewals.',
     'c3_t': 'Free updates',
     'c3_d': 'New clocks, themes and features arrive at no extra cost.',
-    'c4_t': 'Instant delivery',
-    'c4_d': 'Your key is on screen and in your inbox seconds after payment.',
-    'c5_t': 'Real human support',
-    'c5_d': 'A question or a new phone? We help you quickly.',
     'c6_t': 'Made with care',
     'c6_d': 'Fully bilingual, privacy-first and designed for drivers.',
     'q6': 'Which plan should I choose?',
-    'a6': 'Most drivers pick Lifetime: it costs about the same as {n} months of the monthly pass and includes every future update.',
-    'q7': 'How do I receive my license?',
-    'a7': 'Right after payment your key is shown on screen and emailed to you. Open Afreet, tap Activate and paste it.',
+    'a6': 'Start with the free 24-hour trial. Then choose Monthly, Yearly or Lifetime (the best value), and message us on WhatsApp to buy your license.',
     'q8': 'Can I use one license on several phones?',
-    'a8': 'Each license activates one phone. Changing phones? Contact support and we will move your license.',
-    'q9': 'What if I change my mind?',
-    'a9': 'You are covered by our {refund}-day money-back guarantee. Contact us and we refund you in full.',
-    'bar_title': 'Afreet Lifetime',
-    'bar_sub': '{price} once · {refund}-day money-back',
-    'bar_btn': 'Buy now',
-    'co_kicker': 'SECURE CHECKOUT',
-    'co_title': 'Complete your purchase',
-    'co_plan': 'Your plan',
-    'co_play': 'Google Play email',
-    'co_play_hint': 'The account you install Afreet with',
-    'co_mail': 'Email for your license key',
-    'co_same': 'Send the key to the same email',
-    'co_total': 'Total today',
-    'co_pay': 'Pay {amount} securely',
-    'co_busy': 'Processing…',
-    'co_secure': 'Encrypted checkout. Your email is used only for your license.',
-    'co_err': 'Please enter a valid email',
-    'co_g': '{refund}-day money-back guarantee included',
-    'co_done_t': 'You are all set!',
-    'co_done_d': 'Your {plan} license key is on its way to {email}. Open Afreet, tap Activate and paste the key.',
-    'co_close': 'Done',
-    'tr_kicker': 'FREE',
-    'tr_title': 'Start your free trial',
-    'tr_sub': '{days} days with every feature. No payment needed.',
-    'tr_btn': 'Request my trial',
-    'tr_done_t': 'Trial requested',
-    'tr_done_d': 'We sent the next steps to {email}. Install Afreet with this Google account and start driving smarter.',
-    'tr_upsell': 'Or skip the wait: get Lifetime for {price}',
-    'final_buy': 'Get Lifetime · {price}',
+    'a8': 'Each license activates one phone.',
+    'bar_title': 'Try Afreet first',
+    'bar_sub': 'Free 24-hour trial · plans from {monthly} per month',
+    'bar_btn': 'Free Trial',
+    'currency': 'EGP',
+    'badge_best_value': 'BEST VALUE',
+    'price_currency_note': 'All prices are in Egyptian pounds (EGP).',
+    'trial_cta': 'Try Afreet First — Free Trial',
+    'trial_cta_note': 'Try Afreet free for 24 hours before you buy. No purchase needed to try.',
+    'wa_cta': 'Buy a License via WhatsApp',
+    'wa_note': 'Ready to buy? Message us on WhatsApp for the plans and payment details.',
   },
   'ar': {
     'brand': 'عفريت',
@@ -312,13 +288,47 @@ const Map<String, Map<String, String>> _t = {
     'hero_title': 'سيارتك أذكى.\nوهاتفك في أفضل حالاته.',
     'hero_sub':
     'يحوّل عفريت هاتفك إلى رفيق أنيق لسيارتك: واجهة فاخرة على شاشة أندرويد أوتو، وراديو مباشر من حول العالم، وعدّاد سرعة احترافي، وركن ذكي، وصيانة للسيارة، ومكتبة وسائطك الخاصة - وكل ذلك بالعربية والإنجليزية.',
-    'cta_primary': 'ابدأ التجربة المجانية',
+    'cta_primary': 'احصل على الوصول المبكر',
+    // ---- الوصول المبكر
+    'ea_kicker': 'الوصول المبكر',
+    'ea_title': 'احصل على الوصول المبكر إلى عفريت بلاي',
+    'ea_sub': 'كن من أوائل من يجرّبون عفريت بلاي.',
+    'ea_label': 'أدخل بريدك الإلكتروني',
+    'ea_hint': 'استخدم بريد حساب Google الذي تستخدمه على Google Play.',
+    'ea_btn': 'احصل على الوصول المبكر',
+    'ea_loading': 'جارٍ إرسال دعوتك...',
+    'ea_success': 'أنت على القائمة! تفقّد بريدك الوارد لتجد دعوتك.',
+    'ea_duplicate': 'أنت مسجَّل بالفعل. تفقّد بريدك الوارد لتجد دعوتك.',
+    'ea_error': 'حدث خطأ ما. يرجى المحاولة مرة أخرى.',
+    'ea_invalid': 'يرجى إدخال بريد إلكتروني صحيح.',
+    'ea_captcha': 'تعذّر إكمال التحقق الأمني. يرجى المحاولة مرة أخرى.',
+    'ea_rate': 'محاولات كثيرة. يرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى.',
+    'ea_spam': 'لم تجدها؟ تفقّد مجلد الرسائل غير المرغوب فيها أو العروض.',
+    'ea_privacy': 'نستخدم بريدك فقط لإرسال دعوة الوصول المبكر إلى عفريت بلاي.',
+    'ea_steps': 'ماذا يحدث بعد ذلك',
+    'ea_s1': 'تصلك رسالة تؤكد تفعيل تجربتك المجانية لمدة يوم واحد (24 ساعة)',
+    'ea_s2': 'حمّل عفريت من Google Play بنفس حساب Google الذي سجلت به',
     'cta_secondary': 'استكشف المزايا',
     'stat_1': 'محطة راديو حول العالم',
     'stat_2': 'تصميم ساعة للسيارة',
     'stat_3': 'لوحات ألوان',
     'stat_4': 'لغتان مع دعم كامل للعربية',
     'feat_kicker': 'كل شيء في تطبيق واحد',
+    'inside_kicker': 'داخل عفريت',
+    'inside_title': 'استكشف عفريت',
+    'inside_sub': 'شاهد عفريت على شاشات السيارات العريضة والطولية. اسحب لرؤية المزيد.',
+    'shot_dashboard_t': 'لوحة سيارتك',
+    'shot_dashboard_d': 'بحث يوتيوب، ومتابعة المشاهدة، واختصارات الوسائط، والطقس، والسرعة، وصيانة السيارة في شاشة واحدة.',
+    'shot_home_t': 'شاشة عفريت الرئيسية على شاشة طولية',
+    'shot_home_d': 'ساعة بالتاريخ العربي، وطقس القاهرة، والراديو، وبحث يوتيوب، وبطاقات وسائط سريعة.',
+    'shot_flip_t': 'ساعة قلّابة',
+    'shot_flip_d': 'ساعة كبيرة بأرقام قلّابة مع التاريخ.',
+    'shot_hourscale_t': 'ساعة شريط الساعات',
+    'shot_hourscale_d': 'وقت رقمي مضيء مع شريط للساعات والتاريخ.',
+    'shot_analog_t': 'ساعة عقارب كلاسيكية',
+    'shot_analog_d': 'واجهة ساعة عقارب بارزة مع يوم الشهر.',
+    'shot_ring_t': 'ساعة الحلقات المضيئة',
+    'shot_ring_d': 'حلقات نيون حول الوقت مع التاريخ ونسبة تقدّم اليوم.',
     'feat_title': 'صُمّم للطريق، ومن أجلك',
     'f_auto_t': 'واجهة أندرويد أوتو',
     'f_auto_d': 'شاشة رئيسية فاخرة وسهلة القراءة على شاشة سيارتك: الساعة والطقس والراديو والسرعة وأدواتك المفضلة بلمسة واحدة.',
@@ -403,8 +413,6 @@ const Map<String, Map<String, String>> _t = {
     'faq_title': 'إجابات لأسئلتك',
     'q1': 'هل يعمل عفريت مع أندرويد أوتو؟',
     'a1': 'نعم. عفريت تطبيق لأندرويد أوتو بواجهة فاخرة خاصة، وراديو، وسرعة، وطقس، وركن، وصيانة، وساعات والمزيد.',
-    'q2': 'هل يمكنني مشاهدة فيديوهاتي على شاشة السيارة؟',
-    'a2': 'لا يسمح أندرويد أوتو للتطبيقات بتشغيل الفيديو على شاشة السيارة، لذا تُشغَّل «فيديوهاتي» على هاتفك، وتبقى مكتبتك وقوائمك جاهزة.',
     'q3': 'هل العربية مدعومة بالكامل؟',
     'a3': 'نعم - كل الشاشات متوفرة بالعربية والإنجليزية مع اتجاه كامل من اليمين إلى اليسار.',
     'q4': 'هل توجد تجربة مجانية؟',
@@ -419,48 +427,19 @@ const Map<String, Map<String, String>> _t = {
     'nav_pricing': 'الأسعار',
     'cta_buy': 'احصل على ترخيص مدى الحياة',
     'hero_price': 'ترخيص مدى الحياة بـ {price} · تدفع مرة واحدة بلا اشتراك',
-    'trust_1': 'دفعة واحدة',
-    'trust_2': 'المفتاح يصلك فورًا',
-    'trust_3': 'استرداد خلال {refund} يومًا',
+    'trust_1': 'تجربة مجانية ليوم واحد (24 ساعة)',
     'price_kicker': 'أسعار بسيطة وواضحة',
     'price_title': 'اختر خطتك. واحصل على كل المزايا.',
-    'price_sub': 'كل خطة تفتح التطبيق بالكامل - واجهة أندرويد أوتو والراديو والسرعة برو والركن والوسائط والمزيد. بلا إعلانات ولا اشتراكات ولا مفاجآت.',
-    'plan_month': 'شهر واحد',
-    'plan_month_note': '30 يومًا من الوصول الكامل',
-    'plan_year': 'سنة واحدة',
-    'plan_year_note': '{pm} فقط شهريًا',
-    'plan_life': 'مدى الحياة',
-    'plan_life_note': 'ادفع مرة واحدة واستمتع للأبد',
-    'per_month': '/ 30 يومًا',
-    'per_year': '/ سنة',
-    'per_life': 'مرة واحدة',
-    'badge_popular': 'الأكثر طلبًا · أفضل قيمة',
-    'save': 'وفّر {pct}% مقارنة بالشهري',
-    'life_payback': 'يغطي ثمنه خلال {n} أشهر',
+    'price_sub': 'كل خطة تفتح التطبيق بالكامل - واجهة أندرويد أوتو والراديو والسرعة برو والركن والوسائط والمزيد. جرّبه مجانًا أولًا، ثم اختر الخطة التي تناسبك.',
+    'plan_month': 'شهري',
+    'plan_year': 'سنوي',
+    'plan_life': 'ترخيص دائم',
+    'per_month': 'شهريًا',
+    'per_year': 'سنويًا',
+    'per_life': 'مدى الحياة',
     'pf_all': 'كل المزايا مفعّلة',
-    'pf_noads': 'بلا إعلانات أبدًا',
     'pf_auto': 'واجهة أندرويد أوتو وشاشات السيارة',
     'pf_media': 'الراديو ويوتيوب وIPTV وفيديوهاتي',
-    'pf_updates_year': 'تحديثات مجانية لمدة 12 شهرًا',
-    'pf_updates_life': 'تحديثات مجانية مدى الحياة',
-    'pf_support': 'دعم بأولوية',
-    'pf_once': 'دفعة واحدة بلا تجديد',
-    'choose': 'اختر الخطة',
-    'choose_life': 'احصل على مدى الحياة',
-    'secure_1': 'دفع آمن ومشفّر',
-    'secure_2': 'المفتاح على بريدك فورًا',
-    'secure_3': 'ضمان استرداد {refund} يومًا',
-    'secure_4': 'ترخيص لهاتف واحد وقابل للنقل',
-    'buy_kicker': 'خطوات الشراء',
-    'buy_title': 'من الدفع إلى شاشة سيارتك في دقيقة',
-    'buy_1_t': 'ادفع بأمان',
-    'buy_1_d': 'اختر خطتك وأكمل الدفع في أقل من دقيقة.',
-    'buy_2_t': 'استلم مفتاحك',
-    'buy_2_d': 'يظهر مفتاح الترخيص على الشاشة ويصل إلى بريدك.',
-    'buy_3_t': 'فعّل في التطبيق',
-    'buy_3_d': 'افتح عفريت، واضغط «تفعيل» والصق المفتاح.',
-    'buy_4_t': 'استمتع بالقيادة',
-    'buy_4_d': 'تُفتح كل المزايا فورًا - على الهاتف وفي السيارة.',
     'cmp_kicker': 'التجربة مقابل الترخيص',
     'cmp_title': 'أعجبتك التجربة؟ احتفظ بالسحر.',
     'cmp_feature': 'ما تحصل عليه',
@@ -468,64 +447,34 @@ const Map<String, Map<String, String>> _t = {
     'cmp_pro': 'مرخّص',
     'cmp_r1': 'كل المزايا وشاشات السيارة',
     'cmp_r2': 'مدة الاستخدام',
-    'cmp_r2_trial': '{days} أيام',
+    'cmp_r2_trial': '24 ساعة',
     'cmp_r2_pro': 'حتى مدى الحياة',
     'cmp_r3': 'تحديثات مجانية',
-    'cmp_r4': 'دعم بأولوية',
     'cmp_r5': 'يستمر بعد انتهاء التجربة',
-    'g_kicker': 'بلا مخاطرة',
-    'g_days': 'يومًا',
-    'g_title': 'ضمان استرداد المال خلال {refund} يومًا',
-    'g_sub': 'استخدم عفريت بترخيص كامل لمدة {refund} يومًا. إن لم يناسبك، تواصل معنا ونعيد لك المبلغ كاملًا - دون أي أسئلة.',
     'conf_kicker': 'لماذا تشتري بثقة',
     'conf_title': 'صُمّم ليستحق كل قرش',
     'c1_t': 'جرّب قبل أن تشتري',
-    'c1_d': 'ابدأ تجربة مجانية لمدة {days} أيام - بلا بطاقة دفع.',
+    'c1_d': 'ابدأ تجربة مجانية لمدة يوم واحد (24 ساعة) - بلا بطاقة دفع.',
     'c2_t': 'بلا فخاخ اشتراكات',
     'c2_d': 'مدى الحياة يعني مدى الحياة. دفعة واحدة بلا تجديد.',
     'c3_t': 'تحديثات مجانية',
     'c3_d': 'ساعات وسمات ومزايا جديدة تصلك دون أي تكلفة إضافية.',
-    'c4_t': 'تسليم فوري',
-    'c4_d': 'مفتاحك على الشاشة وفي بريدك بعد الدفع بثوانٍ.',
-    'c5_t': 'دعم بشري حقيقي',
-    'c5_d': 'لديك سؤال أو هاتف جديد؟ نساعدك بسرعة.',
     'c6_t': 'صُنع بعناية',
     'c6_d': 'ثنائي اللغة بالكامل، يحترم خصوصيتك، ومصمّم للسائقين.',
     'q6': 'أي خطة أختار؟',
-    'a6': 'يختار معظم السائقين «مدى الحياة»: يعادل ثمنه تقريبًا {n} أشهر من الخطة الشهرية ويشمل كل التحديثات القادمة.',
-    'q7': 'كيف أستلم الترخيص؟',
-    'a7': 'بعد الدفع مباشرة يظهر مفتاحك على الشاشة ويُرسل إلى بريدك. افتح عفريت، واضغط «تفعيل» والصقه.',
+    'a6': 'ابدأ بالتجربة المجانية لمدة 24 ساعة، ثم اختر الخطة الشهرية أو السنوية أو مدى الحياة (أفضل قيمة)، وراسلنا على واتساب لشراء الترخيص.',
     'q8': 'هل يمكنني استخدام ترخيص واحد على عدة هواتف؟',
-    'a8': 'كل ترخيص يفعّل هاتفًا واحدًا. غيّرت هاتفك؟ تواصل مع الدعم وسننقل ترخيصك.',
-    'q9': 'ماذا لو غيّرت رأيي؟',
-    'a9': 'أنت محميّ بضمان استرداد المال خلال {refund} يومًا. تواصل معنا وسنعيد لك المبلغ كاملًا.',
-    'bar_title': 'عفريت مدى الحياة',
-    'bar_sub': '{price} مرة واحدة · استرداد خلال {refund} يومًا',
-    'bar_btn': 'اشترِ الآن',
-    'co_kicker': 'دفع آمن',
-    'co_title': 'أكمل عملية الشراء',
-    'co_plan': 'خطتك',
-    'co_play': 'بريد Google Play',
-    'co_play_hint': 'الحساب الذي تثبّت به عفريت',
-    'co_mail': 'البريد لاستلام مفتاح الترخيص',
-    'co_same': 'أرسل المفتاح إلى نفس البريد',
-    'co_total': 'الإجمالي اليوم',
-    'co_pay': 'ادفع {amount} بأمان',
-    'co_busy': 'جارٍ المعالجة…',
-    'co_secure': 'دفع مشفّر. يُستخدم بريدك للترخيص فقط.',
-    'co_err': 'يرجى إدخال بريد إلكتروني صحيح',
-    'co_g': 'يشمل ضمان استرداد المال خلال {refund} يومًا',
-    'co_done_t': 'كل شيء جاهز!',
-    'co_done_d': 'مفتاح ترخيص «{plan}» في طريقه إلى {email}. افتح عفريت، واضغط «تفعيل» والصق المفتاح.',
-    'co_close': 'تم',
-    'tr_kicker': 'مجانًا',
-    'tr_title': 'ابدأ تجربتك المجانية',
-    'tr_sub': '{days} أيام مع كل المزايا. بلا دفع.',
-    'tr_btn': 'اطلب تجربتي',
-    'tr_done_t': 'تم طلب التجربة',
-    'tr_done_d': 'أرسلنا الخطوات التالية إلى {email}. ثبّت عفريت بحساب Google هذا وابدأ القيادة بذكاء.',
-    'tr_upsell': 'أو اختصر الانتظار: احصل على مدى الحياة بـ {price}',
-    'final_buy': 'احصل على مدى الحياة · {price}',
+    'a8': 'كل ترخيص يفعّل هاتفًا واحدًا.',
+    'bar_title': 'جرّب عفريت أولًا',
+    'bar_sub': 'تجربة مجانية 24 ساعة · خطط تبدأ من {monthly} شهريًا',
+    'bar_btn': 'جرّب مجانًا',
+    'currency': 'جنيه',
+    'badge_best_value': 'أفضل قيمة',
+    'price_currency_note': 'جميع الأسعار بالجنيه المصري.',
+    'trial_cta': 'جرّب عفريت مجانًا الأول',
+    'trial_cta_note': 'جرّب عفريت مجانًا لمدة 24 ساعة قبل الشراء. لا يلزم الشراء للتجربة.',
+    'wa_cta': 'لشراء الترخيص تواصل معنا عبر واتساب',
+    'wa_note': 'جاهز للشراء؟ راسلنا على واتساب لمعرفة تفاصيل الخطط وطرق الدفع.',
   },
 };
 
@@ -579,13 +528,11 @@ class S {
   const S(this.lang);
   static S of(BuildContext c) => S(c.dependOnInheritedWidgetOfExactType<_Strings>()?.lang ?? 'en');
   bool get ar => lang == 'ar';
-  /// Text for [k], with the offer numbers ({price}, {days}, {refund}, {n}, {pm}) filled in.
+  /// Text for [k], with the offer numbers ({price}, {monthly}, {days}) filled in.
   String operator [](String k) => (_t[lang]?[k] ?? _t['en']?[k] ?? k)
-      .replaceAll('{price}', Offer.money(Offer.lifetime))
-      .replaceAll('{days}', '${Offer.trialDays}')
-      .replaceAll('{refund}', '${Offer.refundDays}')
-      .replaceAll('{n}', '${Offer.paybackMonths}')
-      .replaceAll('{pm}', Offer.money(Offer.yearly / 12));
+      .replaceAll('{price}', Offer.money(Offer.lifetime, lang))
+      .replaceAll('{monthly}', Offer.money(Offer.monthly, lang))
+      .replaceAll('{days}', '${Offer.trialDays}');
 
   /// Like `[]` but also fills custom {placeholders}.
   String f(String k, Map<String, String> v) => v.entries.fold(this[k], (str, e) => str.replaceAll('{${e.key}}', e.value));
@@ -603,7 +550,7 @@ class ShowcasePage extends StatefulWidget {
 
 class _ShowcasePageState extends State<ShowcasePage> {
   final _scroll = ScrollController();
-  final _keys = {for (final k in ['features', 'car', 'parking', 'pricing', 'privacy', 'faq', 'get']) k: GlobalKey()};
+  final _keys = {for (final k in ['early', 'features', 'car', 'parking', 'pricing', 'privacy', 'faq', 'get']) k: GlobalKey()};
   bool _scrolled = false;
   bool _showBar = false, _barClosed = false;
 
@@ -649,21 +596,22 @@ class _ShowcasePageState extends State<ShowcasePage> {
         const Positioned.fill(child: _Backdrop()),
         CustomScrollView(controller: _scroll, slivers: [
           SliverToBoxAdapter(child: SizedBox(height: w < 760 ? 72 : 84)),
-          SliverToBoxAdapter(child: _Hero(onPrimary: () => _go('pricing'), onSecondary: () => showTrial(context))),
+          SliverToBoxAdapter(child: _Hero(onPrimary: () => _go('pricing'), onSecondary: () => _go('early'))),
           SliverToBoxAdapter(child: _Stats()),
+          SliverToBoxAdapter(key: _keys['early'], child: const _EarlyAccess()),
           SliverToBoxAdapter(key: _keys['features'], child: const _Features()),
+          const SliverToBoxAdapter(child: _InsideAfreet()),
           SliverToBoxAdapter(key: _keys['car'], child: const _CarSection()),
           SliverToBoxAdapter(key: _keys['parking'], child: const _ParkingSection()),
           const SliverToBoxAdapter(child: _SpeedSection()),
           const SliverToBoxAdapter(child: _ThemeSection()),
           const SliverToBoxAdapter(child: _HowItWorks()),
-          SliverToBoxAdapter(child: _Pricing(key: _keys['pricing'])),
-          const SliverToBoxAdapter(child: _Guarantee()),
+          SliverToBoxAdapter(child: _Pricing(key: _keys['pricing'], onTrial: () => _go('early'))),
           const SliverToBoxAdapter(child: _Compare()),
           const SliverToBoxAdapter(child: _Confidence()),
           SliverToBoxAdapter(key: _keys['privacy'], child: const _Privacy()),
           SliverToBoxAdapter(key: _keys['faq'], child: const _Faq()),
-          SliverToBoxAdapter(child: _FinalCta(key: _keys['get'])),
+          SliverToBoxAdapter(child: _FinalCta(key: _keys['get'], onEarlyAccess: () => _go('early'))),
           const SliverToBoxAdapter(child: _Footer()),
           const SliverToBoxAdapter(child: SizedBox(height: 90)), // room for the sticky bar
         ]),
@@ -679,7 +627,7 @@ class _ShowcasePageState extends State<ShowcasePage> {
               duration: const Duration(milliseconds: 380),
               curve: Curves.easeOutCubic,
               child: _StickyBuyBar(
-                onBuy: () => showCheckout(context),
+                onBuy: () => _go('early'),
                 onClose: () => setState(() {
                   _barClosed = true;
                   _showBar = false;
@@ -1078,11 +1026,11 @@ class _Hero extends StatelessWidget {
       _Reveal(
         delayMs: 360,
         child: Wrap(spacing: 20, runSpacing: 10, alignment: wide ? WrapAlignment.start : WrapAlignment.center, children: [
-          for (final (icon, k) in [(Icons.all_inclusive_rounded, 'trust_1'), (Icons.flash_on_rounded, 'trust_2'), (Icons.verified_user_rounded, 'trust_3')])
+          for (final (icon, k) in [(Icons.bolt_rounded, 'trust_1')])
             Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: 18, color: Brand.green),
               const SizedBox(width: 6),
-              Text(s[k], style: const TextStyle(fontSize: 14, color: Brand.text2, fontWeight: FontWeight.w600)),
+              Flexible(child: Text(s[k], style: const TextStyle(fontSize: 14, color: Brand.text2, fontWeight: FontWeight.w600))),
             ]),
         ]),
       ),
@@ -1594,9 +1542,9 @@ class _CarSection extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Text(s['car_np'], style: TextStyle(fontSize: 11, color: Brand.gold, fontWeight: FontWeight.w800, letterSpacing: s.ar ? 0 : 1.4)),
-                  const SizedBox(width: 8),
+                // Wrap: on narrow phones the LIVE badge moves under the label instead of overflowing
+                Wrap(spacing: 8, runSpacing: 3, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text(s['car_np'], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: Brand.gold, fontWeight: FontWeight.w800, letterSpacing: s.ar ? 0 : 1.4)),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(color: const Color(0xFFFF4D4D), borderRadius: BorderRadius.circular(4)),
@@ -2008,7 +1956,7 @@ class _Faq extends StatelessWidget {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
           child: Column(children: [
-            for (var i = 1; i <= 9; i++)
+            for (final i in const [1, 3, 4, 5, 6, 8])
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 // Material (not a coloured Container) so the tile's ripple stays visible
@@ -2045,7 +1993,8 @@ class _Faq extends StatelessWidget {
 // ============================================================================ final CTA + footer
 
 class _FinalCta extends StatelessWidget {
-  const _FinalCta({super.key});
+  final VoidCallback onEarlyAccess;
+  const _FinalCta({super.key, required this.onEarlyAccess});
 
   @override
   Widget build(BuildContext context) {
@@ -2071,14 +2020,8 @@ class _FinalCta extends StatelessWidget {
           ),
           const SizedBox(height: 30),
           Wrap(spacing: 14, runSpacing: 14, alignment: WrapAlignment.center, children: [
-            _GoldButton(label: s['final_buy'], icon: Icons.workspace_premium_rounded, onTap: () => showCheckout(context)),
-            _GoldButton(label: s['cta_primary'], icon: Icons.bolt_rounded, onTap: () => showTrial(context), outline: true),
-          ]),
-          const SizedBox(height: 18),
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.verified_user_rounded, size: 18, color: Brand.green),
-            const SizedBox(width: 8),
-            Flexible(child: Text(s['co_g'], style: const TextStyle(fontSize: 14, color: Brand.text2))),
+            _GoldButton(label: s['trial_cta'], icon: Icons.bolt_rounded, onTap: onEarlyAccess),
+            _GoldButton(label: s['wa_cta'], icon: Icons.chat_rounded, onTap: () => openExternalUrl(whatsappUrl(s.lang)), outline: true),
           ]),
         ]),
       ),
@@ -2112,15 +2055,11 @@ class _Footer extends StatelessWidget {
 
 // ============================================================================ pricing
 
-class _Pricing extends StatefulWidget {
-  const _Pricing({super.key});
-
-  @override
-  State<_Pricing> createState() => _PricingState();
-}
-
-class _PricingState extends State<_Pricing> {
-  Plan _selected = Plan.lifetime;
+/// Three plans (EGP). Journey: compare plans -> try Afreet free first (primary) -> buy via WhatsApp (secondary).
+/// No online payment on the website: purchases are arranged on WhatsApp.
+class _Pricing extends StatelessWidget {
+  final VoidCallback onTrial;
+  const _Pricing({super.key, required this.onTrial});
 
   @override
   Widget build(BuildContext context) {
@@ -2131,56 +2070,83 @@ class _PricingState extends State<_Pricing> {
         const SizedBox(height: 52),
         LayoutBuilder(builder: (context, box) {
           final wide = box.maxWidth >= 900;
-          Widget card(Plan p) => _PlanCard(
-            plan: p,
-            fill: wide,
-            selected: _selected == p,
-            onSelect: () => setState(() => _selected = p),
-            onBuy: () {
-              setState(() => _selected = p);
-              showCheckout(context, p);
-            },
-          );
+          Widget card(Plan p) => _PlanCard(key: ValueKey('plan-${p.name}'), plan: p, fill: wide);
           if (wide) {
-            // Lifetime sits in the middle, the natural focal point.
+            // Yearly sits in the middle: it is the highlighted best-value plan.
             return IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Expanded(child: card(Plan.month)),
                 const SizedBox(width: 20),
-                Expanded(child: card(Plan.lifetime)),
-                const SizedBox(width: 20),
                 Expanded(child: card(Plan.year)),
+                const SizedBox(width: 20),
+                Expanded(child: card(Plan.lifetime)),
               ]),
             );
           }
-          return Column(children: [card(Plan.lifetime), const SizedBox(height: 18), card(Plan.year), const SizedBox(height: 18), card(Plan.month)]);
+          return Column(children: [card(Plan.month), const SizedBox(height: 18), card(Plan.year), const SizedBox(height: 18), card(Plan.lifetime)]);
         }),
-        const SizedBox(height: 28),
-        Wrap(spacing: 22, runSpacing: 12, alignment: WrapAlignment.center, children: [
-          for (final (icon, k) in [
-            (Icons.lock_rounded, 'secure_1'),
-            (Icons.mark_email_read_rounded, 'secure_2'),
-            (Icons.verified_user_rounded, 'secure_3'),
-            (Icons.phone_android_rounded, 'secure_4'),
-          ])
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 17, color: Brand.text3),
-              const SizedBox(width: 7),
-              Text(s[k], style: const TextStyle(fontSize: 13.5, color: Brand.text3, fontWeight: FontWeight.w600)),
-            ]),
-        ]),
-        const SizedBox(height: 72),
-        const _BuySteps(),
+        const SizedBox(height: 14),
+        Text(s['price_currency_note'], textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: Brand.text3, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 36),
+        _PricingCtas(onTrial: onTrial),
       ]),
+    );
+  }
+}
+
+/// Primary: free trial (existing early-access flow). Secondary: WhatsApp to buy a license.
+class _PricingCtas extends StatelessWidget {
+  final VoidCallback onTrial;
+  const _PricingCtas({required this.onTrial});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 620),
+      child: _Glass(
+        padding: EdgeInsets.all(narrow ? 22 : 32),
+        radius: 28,
+        glow: Brand.gold,
+        child: Column(children: [
+          SizedBox(
+            width: narrow ? double.infinity : null,
+            child: KeyedSubtree(
+              key: const ValueKey('pricing-trial-cta'),
+              child: _GoldButton(label: s['trial_cta'], icon: Icons.bolt_rounded, expand: narrow, onTap: onTrial),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(s['trial_cta_note'], textAlign: TextAlign.center, style: const TextStyle(fontSize: 14.5, height: 1.5, color: Brand.text2)),
+          const SizedBox(height: 22),
+          const Divider(color: Brand.stroke, height: 1),
+          const SizedBox(height: 22),
+          Text(s['wa_note'], textAlign: TextAlign.center, style: const TextStyle(fontSize: 14.5, height: 1.5, color: Brand.text2)),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: narrow ? double.infinity : null,
+            child: KeyedSubtree(
+              key: const ValueKey('pricing-whatsapp-cta'),
+              child: _GoldButton(
+                label: s['wa_cta'],
+                icon: Icons.chat_rounded,
+                outline: true,
+                expand: narrow,
+                onTap: () => openExternalUrl(whatsappUrl(s.lang)),
+              ),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
 
 class _PlanCard extends StatefulWidget {
   final Plan plan;
-  final bool selected, fill;
-  final VoidCallback onSelect, onBuy;
-  const _PlanCard({required this.plan, required this.selected, required this.fill, required this.onSelect, required this.onBuy});
+  final bool fill;
+  const _PlanCard({super.key, required this.plan, required this.fill});
 
   @override
   State<_PlanCard> createState() => _PlanCardState();
@@ -2193,212 +2159,77 @@ class _PlanCardState extends State<_PlanCard> {
   Widget build(BuildContext context) {
     final s = S.of(context);
     final p = widget.plan;
-    final featured = p == Plan.lifetime;
-    final active = widget.selected || _hover;
+    final featured = p == Plan.lifetime; // best value
     final accent = featured ? Brand.gold : Brand.violetSoft;
-    final features = switch (p) {
-      Plan.month => ['pf_all', 'pf_auto', 'pf_media', 'pf_noads'],
-      Plan.year => ['pf_all', 'pf_auto', 'pf_media', 'pf_noads', 'pf_updates_year'],
-      Plan.lifetime => ['pf_all', 'pf_auto', 'pf_media', 'pf_noads', 'pf_updates_life', 'pf_support', 'pf_once'],
-    };
-    final perk = switch (p) {
-      Plan.month => null,
-      Plan.year => s.f('save', {'pct': '${Offer.yearSavePct}'}),
-      Plan.lifetime => s['life_payback'],
-    };
-    final price = Text(Offer.money(p.price), textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, color: Colors.white));
+    const features = ['pf_all', 'pf_auto', 'pf_media'];
+    final amount = Text('${p.price}', textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, color: Colors.white));
 
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onSelect,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          transform: Matrix4.translationValues(0, active ? -6 : 0, 0),
-          padding: const EdgeInsets.all(28),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: featured
-                  ? const [Color(0xFF3B1F8A), Color(0xFF1A1145), Color(0xFF3A1E12)]
-                  : [Colors.white.withValues(alpha: active ? 0.10 : 0.06), Colors.white.withValues(alpha: 0.02)],
-            ),
-            border: Border.all(
-              color: widget.selected ? accent : (featured ? Brand.gold.withValues(alpha: 0.45) : Brand.stroke),
-              width: widget.selected ? 2 : 1,
-            ),
-            boxShadow: [
-              if (featured || active) BoxShadow(color: accent.withValues(alpha: active ? 0.32 : 0.16), blurRadius: 44, offset: const Offset(0, 18)),
-            ],
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(0, _hover ? -6 : 0, 0),
+        padding: const EdgeInsets.all(28),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: featured
+                ? const [Color(0xFF3B1F8A), Color(0xFF1A1145), Color(0xFF3A1E12)]
+                : [Colors.white.withValues(alpha: _hover ? 0.10 : 0.06), Colors.white.withValues(alpha: 0.02)],
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            if (featured) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(gradient: Brand.goldGradient, borderRadius: BorderRadius.circular(999)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.star_rounded, size: 15, color: Brand.night0),
-                  const SizedBox(width: 5),
-                  Flexible(child: Text(s['badge_popular'], style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Brand.night0, letterSpacing: s.ar ? 0 : 0.8))),
-                ]),
-              ),
-              const SizedBox(height: 16),
-            ],
-            Row(children: [
-              Expanded(child: Text(s[p.nameKey], style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Brand.text))),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: widget.selected ? accent : Colors.transparent,
-                  border: Border.all(color: widget.selected ? accent : Brand.text3, width: 2),
-                ),
-                child: widget.selected ? const Icon(Icons.check_rounded, size: 16, color: Brand.night0) : null,
-              ),
-            ]),
-            const SizedBox(height: 6),
-            Text(s[p.noteKey], style: const TextStyle(fontSize: 14.5, color: Brand.text2)),
-            const SizedBox(height: 22),
-            Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [
-              featured ? ShaderMask(shaderCallback: (r) => Brand.goldGradient.createShader(r), child: price) : price,
-              Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(s[p.periodKey], style: const TextStyle(fontSize: 15, color: Brand.text2))),
-            ]),
-            if (perk != null) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(color: Brand.green.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8)),
-                child: Text(perk, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.green)),
-              ),
-            ],
-            const SizedBox(height: 22),
-            const Divider(color: Brand.stroke, height: 1),
-            const SizedBox(height: 20),
-            for (final k in features)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(Icons.check_circle_rounded, size: 20, color: accent),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(s[k], style: const TextStyle(fontSize: 15, height: 1.4, color: Brand.text))),
-                ]),
-              ),
-            if (widget.fill) const Spacer() else const SizedBox(height: 8),
-            const SizedBox(height: 14),
-            _GoldButton(
-              label: featured ? s['choose_life'] : s['choose'],
-              icon: featured ? Icons.workspace_premium_rounded : null,
-              outline: !featured,
-              expand: true,
-              onTap: widget.onBuy,
-            ),
-          ]),
+          border: Border.all(color: featured ? Brand.gold : Brand.stroke, width: featured ? 2 : 1),
+          boxShadow: [
+            if (featured || _hover) BoxShadow(color: accent.withValues(alpha: _hover ? 0.32 : 0.2), blurRadius: 44, offset: const Offset(0, 18)),
+          ],
         ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          if (featured) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(gradient: Brand.goldGradient, borderRadius: BorderRadius.circular(999)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.star_rounded, size: 15, color: Brand.night0),
+                const SizedBox(width: 5),
+                Flexible(child: Text(s['badge_best_value'], style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Brand.night0, letterSpacing: s.ar ? 0 : 0.8))),
+              ]),
+            ),
+            const SizedBox(height: 16),
+          ],
+          Text(s[p.nameKey], style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Brand.text)),
+          const SizedBox(height: 18),
+          // price + currency + billing period, e.g. "499 EGP per year" / "499 جنيه سنويًا"
+          Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, runSpacing: 4, children: [
+            featured ? ShaderMask(shaderCallback: (r) => Brand.goldGradient.createShader(r), child: amount) : amount,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(s['currency'], style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: featured ? Brand.gold : Brand.text)),
+            ),
+            Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(s[p.periodKey], style: const TextStyle(fontSize: 15, color: Brand.text2))),
+          ]),
+          const SizedBox(height: 22),
+          const Divider(color: Brand.stroke, height: 1),
+          const SizedBox(height: 20),
+          for (final k in features)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.check_circle_rounded, size: 20, color: accent),
+                const SizedBox(width: 10),
+                Expanded(child: Text(s[k], style: const TextStyle(fontSize: 15, height: 1.4, color: Brand.text))),
+              ]),
+            ),
+          if (widget.fill) const Spacer(),
+        ]),
       ),
     );
-  }
-}
-
-class _BuySteps extends StatelessWidget {
-  const _BuySteps();
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final steps = [
-      (Icons.credit_card_rounded, 'buy_1'),
-      (Icons.mark_email_read_rounded, 'buy_2'),
-      (Icons.key_rounded, 'buy_3'),
-      (Icons.directions_car_filled_rounded, 'buy_4'),
-    ];
-    return Column(children: [
-      _Heading(kicker: s['buy_kicker'], title: s['buy_title']),
-      const SizedBox(height: 40),
-      LayoutBuilder(builder: (context, box) {
-        final cols = box.maxWidth >= 980 ? 4 : box.maxWidth >= 600 ? 2 : 1;
-        const gap = 16.0;
-        final cw = (box.maxWidth - gap * (cols - 1)) / cols;
-        return Wrap(spacing: gap, runSpacing: gap, children: [
-          for (var i = 0; i < steps.length; i++)
-            SizedBox(
-              width: cw,
-              child: _Glass(
-                padding: const EdgeInsets.all(22),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: Brand.violet.withValues(alpha: 0.22)),
-                    child: Icon(steps[i].$1, color: Brand.violetSoft, size: 24),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${i + 1}. ${s['${steps[i].$2}_t']}', style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Brand.text)),
-                      const SizedBox(height: 6),
-                      Text(s['${steps[i].$2}_d'], style: const TextStyle(fontSize: 14.5, height: 1.5, color: Brand.text2)),
-                    ]),
-                  ),
-                ]),
-              ),
-            ),
-        ]);
-      }),
-    ]);
   }
 }
 
 // ============================================================================ guarantee / compare / confidence
-
-class _Guarantee extends StatelessWidget {
-  const _Guarantee();
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final wide = MediaQuery.sizeOf(context).width >= 860;
-    final seal = Container(
-      width: 132,
-      height: 132,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: Brand.goldGradient,
-        boxShadow: [BoxShadow(color: Brand.gold.withValues(alpha: 0.4), blurRadius: 40)],
-      ),
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Icon(Icons.verified_user_rounded, color: Brand.night0, size: 28),
-        Text('${Offer.refundDays}', style: const TextStyle(fontSize: 38, height: 1.05, fontWeight: FontWeight.w900, color: Brand.night0)),
-        Text(s['g_days'], style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Brand.night0)),
-      ]),
-    );
-    final copy = Column(crossAxisAlignment: wide ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
-      _Kicker(s['g_kicker']),
-      const SizedBox(height: 12),
-      Text(s['g_title'], textAlign: wide ? TextAlign.start : TextAlign.center, style: const TextStyle(fontSize: 28, height: 1.2, fontWeight: FontWeight.w900, color: Brand.text)),
-      const SizedBox(height: 10),
-      Text(s['g_sub'], textAlign: wide ? TextAlign.start : TextAlign.center, style: const TextStyle(fontSize: 16, height: 1.6, color: Brand.text2)),
-    ]);
-    final cta = _GoldButton(label: s['choose_life'], icon: Icons.workspace_premium_rounded, onTap: () => showCheckout(context));
-    return _Section(
-      top: 72,
-      child: _Glass(
-        padding: EdgeInsets.all(wide ? 40 : 28),
-        radius: 32,
-        glow: Brand.gold,
-        child: wide
-            ? Row(children: [seal, const SizedBox(width: 36), Expanded(child: copy), const SizedBox(width: 28), cta])
-            : Column(children: [seal, const SizedBox(height: 24), copy, const SizedBox(height: 24), cta]),
-      ),
-    );
-  }
-}
 
 class _Compare extends StatelessWidget {
   const _Compare();
@@ -2411,7 +2242,6 @@ class _Compare extends StatelessWidget {
       ('cmp_r1', true, true),
       ('cmp_r2', s['cmp_r2_trial'], s['cmp_r2_pro']),
       ('cmp_r3', false, true),
-      ('cmp_r4', false, true),
       ('cmp_r5', false, true),
     ];
     Widget cell(Object v, bool pro) => Center(
@@ -2481,8 +2311,6 @@ class _Confidence extends StatelessWidget {
       (Icons.timer_rounded, 'c1', const Color(0xFF22D3EE)),
       (Icons.all_inclusive_rounded, 'c2', Brand.gold),
       (Icons.system_update_rounded, 'c3', const Color(0xFFA78BFA)),
-      (Icons.flash_on_rounded, 'c4', const Color(0xFFF59E0B)),
-      (Icons.support_agent_rounded, 'c5', Brand.green),
       (Icons.favorite_rounded, 'c6', const Color(0xFFFB7185)),
     ];
     return _Section(
@@ -2563,64 +2391,7 @@ class _StickyBuyBar extends StatelessWidget {
   }
 }
 
-// ============================================================================ checkout + trial dialogs
-
-Future<void> showCheckout(BuildContext context, [Plan plan = Plan.lifetime]) =>
-    showDialog(context: context, barrierColor: Colors.black.withValues(alpha: 0.72), builder: (_) => _CheckoutDialog(initial: plan));
-
-Future<void> showTrial(BuildContext context) =>
-    showDialog(context: context, barrierColor: Colors.black.withValues(alpha: 0.72), builder: (_) => const _TrialDialog());
-
-final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-bool _validEmail(String v) => _emailRe.hasMatch(v.trim());
-
-class _DialogShell extends StatelessWidget {
-  final Widget child;
-  const _DialogShell({required this.child});
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    backgroundColor: Colors.transparent,
-    insetPadding: const EdgeInsets.all(16),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Brand.night2, Brand.night1]),
-          border: Border.all(color: Brand.gold.withValues(alpha: 0.3)),
-          boxShadow: [BoxShadow(color: Brand.gold.withValues(alpha: 0.14), blurRadius: 70)],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
-            child: AnimatedSize(duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic, child: child),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _DialogHeader extends StatelessWidget {
-  final String kicker, title;
-  final String? sub;
-  const _DialogHeader({required this.kicker, required this.title, this.sub});
-
-  @override
-  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Expanded(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _Kicker(kicker),
-        const SizedBox(height: 10),
-        Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Brand.text)),
-        if (sub != null) ...[const SizedBox(height: 6), Text(sub!, style: const TextStyle(fontSize: 15, color: Brand.text2))],
-      ]),
-    ),
-    IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded), color: Brand.text2),
-  ]);
-}
+// ============================================================================ shared form field
 
 class _EmailField extends StatelessWidget {
   final TextEditingController controller;
@@ -2628,15 +2399,13 @@ class _EmailField extends StatelessWidget {
   final String? helper, error;
   final ValueChanged<String> onChanged;
   final VoidCallback? onSubmit;
-  final bool autofocus;
-  const _EmailField({required this.controller, required this.label, required this.onChanged, this.helper, this.error, this.onSubmit, this.autofocus = false});
+  const _EmailField({required this.controller, required this.label, required this.onChanged, this.helper, this.error, this.onSubmit});
 
   @override
   Widget build(BuildContext context) {
     OutlineInputBorder b(Color c, [double w = 1]) => OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c, width: w));
     return TextField(
       controller: controller,
-      autofocus: autofocus,
       keyboardType: TextInputType.emailAddress,
       textDirection: TextDirection.ltr,
       autofillHints: const [AutofillHints.email],
@@ -2664,276 +2433,315 @@ class _EmailField extends StatelessWidget {
   }
 }
 
-class _SuccessView extends StatelessWidget {
-  final String title, body, button;
-  final Widget? extra;
-  const _SuccessView({required this.title, required this.body, required this.button, this.extra});
+// ============================================================================ early access
+
+class _EarlyAccess extends StatefulWidget {
+  const _EarlyAccess();
 
   @override
-  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-    const SizedBox(height: 8),
-    TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 700),
-      curve: Curves.elasticOut,
-      builder: (_, v, c) => Transform.scale(scale: v, child: c),
-      child: Container(
-        width: 92,
-        height: 92,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Brand.green.withValues(alpha: 0.16),
-          border: Border.all(color: Brand.green, width: 2),
-          boxShadow: [BoxShadow(color: Brand.green.withValues(alpha: 0.35), blurRadius: 36)],
-        ),
-        child: const Icon(Icons.check_rounded, color: Brand.green, size: 52),
-      ),
-    ),
-    const SizedBox(height: 24),
-    Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Brand.text)),
-    const SizedBox(height: 10),
-    Text(body, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15.5, height: 1.6, color: Brand.text2)),
-    const SizedBox(height: 26),
-    _GoldButton(label: button, expand: true, onTap: () => Navigator.of(context).pop()),
-    if (extra != null) ...[const SizedBox(height: 14), extra!],
-  ]);
+  State<_EarlyAccess> createState() => _EarlyAccessState();
 }
 
-class _CheckoutDialog extends StatefulWidget {
-  final Plan initial;
-  const _CheckoutDialog({required this.initial});
-
-  @override
-  State<_CheckoutDialog> createState() => _CheckoutDialogState();
-}
-
-class _CheckoutDialogState extends State<_CheckoutDialog> {
-  late Plan _plan = widget.initial;
-  final _play = TextEditingController(), _mail = TextEditingController();
-  bool _same = true, _busy = false, _done = false, _tried = false;
-
-  String get _deliverTo => (_same ? _play : _mail).text.trim();
+class _EarlyAccessState extends State<_EarlyAccess> {
+  final _email = TextEditingController();
+  bool _busy = false;
+  bool _invalid = false;
+  EarlyAccessOutcome? _outcome;
 
   @override
   void dispose() {
-    _play.dispose();
-    _mail.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pay() async {
-    if (_busy) return;
-    setState(() => _tried = true);
-    if (!_validEmail(_play.text) || (!_same && !_validEmail(_mail.text))) return;
-    setState(() => _busy = true);
-    // TODO: connect your payment provider here (e.g. create a Stripe / Paddle / Lemon Squeezy checkout
-    // session on your server with _plan, _play.text and _deliverTo, then issue and email the license key).
-    await Future<void>.delayed(const Duration(milliseconds: 1400));
-    if (mounted) {
-      setState(() {
-        _busy = false;
-        _done = true;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    return _DialogShell(
-      child: _done
-          ? _SuccessView(title: s['co_done_t'], body: s.f('co_done_d', {'plan': s[_plan.nameKey], 'email': _deliverTo}), button: s['co_close'])
-          : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              _DialogHeader(kicker: s['co_kicker'], title: s['co_title']),
-              const SizedBox(height: 22),
-              Text(s['co_plan'], style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.text2)),
-              const SizedBox(height: 10),
-              Row(children: [
-                for (final p in [Plan.month, Plan.lifetime, Plan.year]) ...[
-                  if (p != Plan.month) const SizedBox(width: 10),
-                  Expanded(child: _MiniPlan(plan: p, selected: _plan == p, onTap: () => setState(() => _plan = p))),
-                ],
-              ]),
-              const SizedBox(height: 22),
-              _EmailField(
-                controller: _play,
-                autofocus: true,
-                label: s['co_play'],
-                helper: s['co_play_hint'],
-                error: _tried && !_validEmail(_play.text) ? s['co_err'] : null,
-                onChanged: (_) => setState(() {}),
-                onSubmit: _pay,
-              ),
-              const SizedBox(height: 6),
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => setState(() => _same = !_same),
-                child: Row(children: [
-                  Checkbox(value: _same, activeColor: Brand.gold, checkColor: Brand.night0, onChanged: (v) => setState(() => _same = v ?? true)),
-                  Expanded(child: Text(s['co_same'], style: const TextStyle(fontSize: 14.5, color: Brand.text2))),
-                ]),
-              ),
-              if (!_same) ...[
-                const SizedBox(height: 8),
-                _EmailField(
-                  controller: _mail,
-                  label: s['co_mail'],
-                  error: _tried && !_validEmail(_mail.text) ? s['co_err'] : null,
-                  onChanged: (_) => setState(() {}),
-                  onSubmit: _pay,
-                ),
-              ],
-              const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(16), border: Border.all(color: Brand.stroke)),
-                child: Column(children: [
-                  Row(children: [
-                    Expanded(child: Text(s['co_total'], style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Brand.text))),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: a, child: c)),
-                      child: Text(
-                        Offer.money(_plan.price),
-                        key: ValueKey(_plan),
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Brand.gold),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    const Icon(Icons.verified_user_rounded, size: 17, color: Brand.green),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(s['co_g'], style: const TextStyle(fontSize: 13.5, color: Brand.green))),
-                  ]),
-                ]),
-              ),
-              const SizedBox(height: 20),
-              _GoldButton(
-                label: _busy ? s['co_busy'] : s.f('co_pay', {'amount': Offer.money(_plan.price)}),
-                icon: _busy ? Icons.hourglass_top_rounded : Icons.lock_rounded,
-                expand: true,
-                onTap: _pay,
-              ),
-              const SizedBox(height: 14),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Icon(Icons.lock_outline_rounded, size: 15, color: Brand.text3),
-                const SizedBox(width: 6),
-                Flexible(child: Text(s['co_secure'], textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: Brand.text3))),
-              ]),
-            ]),
-    );
-  }
-}
-
-class _MiniPlan extends StatelessWidget {
-  final Plan plan;
-  final bool selected;
-  final VoidCallback onTap;
-  const _MiniPlan({required this.plan, required this.selected, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            color: selected ? Brand.gold.withValues(alpha: 0.12) : Colors.white.withValues(alpha: 0.04),
-            border: Border.all(color: selected ? Brand.gold : Brand.stroke, width: selected ? 1.8 : 1),
-          ),
-          child: Column(children: [
-            Text(s[plan.nameKey], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: selected ? Brand.gold : Brand.text2)),
-            const SizedBox(height: 4),
-            Text(Offer.money(plan.price), textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Brand.text)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _TrialDialog extends StatefulWidget {
-  const _TrialDialog();
-
-  @override
-  State<_TrialDialog> createState() => _TrialDialogState();
-}
-
-class _TrialDialogState extends State<_TrialDialog> {
-  final _play = TextEditingController();
-  bool _busy = false, _done = false, _tried = false;
-
-  @override
-  void dispose() {
-    _play.dispose();
+    _email.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
-    setState(() => _tried = true);
-    if (!_validEmail(_play.text)) return;
-    setState(() => _busy = true);
-    // TODO: send the trial request (_play.text) to your server.
-    await Future<void>.delayed(const Duration(milliseconds: 1000));
-    if (mounted) {
+    if (_busy) return; // one request at a time
+    if (!isValidEmail(_email.text)) {
       setState(() {
-        _busy = false;
-        _done = true;
+        _invalid = true;
+        _outcome = null;
       });
+      return;
     }
+    final lang = S.of(context).lang;
+    setState(() {
+      _busy = true;
+      _invalid = false;
+      _outcome = null;
+    });
+    final r = await earlyAccessClient.submit(email: _email.text, locale: lang);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (r == EarlyAccessOutcome.invalidEmail) {
+        _invalid = true;
+      } else {
+        _outcome = r;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
-    return _DialogShell(
-      child: _done
-          ? _SuccessView(
-              title: s['tr_done_t'],
-              body: s.f('tr_done_d', {'email': _play.text.trim()}),
-              button: s['co_close'],
-              // gentle upsell at the moment of commitment
-              extra: TextButton.icon(
-                onPressed: () {
-                  final nav = Navigator.of(context);
-                  nav.pop();
-                  showCheckout(nav.context);
-                },
-                style: TextButton.styleFrom(foregroundColor: Brand.gold),
-                icon: const Icon(Icons.workspace_premium_rounded, size: 18),
-                label: Text(s['tr_upsell'], textAlign: TextAlign.center),
-              ),
-            )
-          : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              _DialogHeader(kicker: s['tr_kicker'], title: s['tr_title'], sub: s['tr_sub']),
-              const SizedBox(height: 22),
-              _EmailField(
-                controller: _play,
-                autofocus: true,
-                label: s['co_play'],
-                helper: s['co_play_hint'],
-                error: _tried && !_validEmail(_play.text) ? s['co_err'] : null,
-                onChanged: (_) => setState(() {}),
-                onSubmit: _submit,
-              ),
-              const SizedBox(height: 20),
-              for (final k in ['pf_all', 'pf_auto', 'pf_media']) _Bullet(s[k]),
-              const SizedBox(height: 8),
-              _GoldButton(
-                label: _busy ? s['co_busy'] : s['tr_btn'],
-                icon: _busy ? Icons.hourglass_top_rounded : Icons.bolt_rounded,
-                expand: true,
-                onTap: _submit,
-              ),
+    final w = MediaQuery.sizeOf(context).width;
+    final wide = w >= 960;
+
+    final copy = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _Kicker(s['ea_kicker']),
+      const SizedBox(height: 14),
+      Text(s['ea_title'], style: TextStyle(fontSize: w < 600 ? 28 : 36, height: 1.2, fontWeight: FontWeight.w900, color: Brand.text)),
+      const SizedBox(height: 12),
+      Text(s['ea_sub'], style: const TextStyle(fontSize: 17, height: 1.6, color: Brand.text2)),
+      const SizedBox(height: 26),
+      Text(s['ea_steps'], style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Brand.text3)),
+      const SizedBox(height: 12),
+      for (final (i, icon, k) in [(1, Icons.mark_email_read_rounded, 'ea_s1'), (2, Icons.download_rounded, 'ea_s2')])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: Brand.green.withValues(alpha: 0.16), border: Border.all(color: Brand.green.withValues(alpha: 0.5))),
+              child: Text('$i', style: const TextStyle(fontWeight: FontWeight.w900, color: Brand.green)),
+            ),
+            const SizedBox(width: 12),
+            Icon(icon, size: 20, color: Brand.text2),
+            const SizedBox(width: 10),
+            Expanded(child: Text(s[k], style: const TextStyle(fontSize: 15.5, height: 1.4, color: Brand.text))),
+          ]),
+        ),
+    ]);
+
+    final form = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      KeyedSubtree(
+        key: const ValueKey('ea-email'),
+        child: _EmailField(
+          controller: _email,
+          label: s['ea_label'],
+          helper: s['ea_hint'],
+          error: _invalid ? s['ea_invalid'] : null,
+          onChanged: (_) {
+            if (_invalid || _outcome != null) {
+              setState(() {
+                _invalid = false;
+                _outcome = null;
+              });
+            }
+          },
+          onSubmit: _submit,
+        ),
+      ),
+      const SizedBox(height: 16),
+      Semantics(
+        button: true,
+        enabled: !_busy,
+        child: KeyedSubtree(
+          key: const ValueKey('ea-submit'),
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 200),
+            opacity: _busy ? 0.75 : 1,
+            child: _GoldButton(
+              label: _busy ? s['ea_loading'] : s['ea_btn'],
+              icon: _busy ? Icons.hourglass_top_rounded : Icons.rocket_launch_rounded,
+              expand: true,
+              onTap: _submit,
+            ),
+          ),
+        ),
+      ),
+      if (_busy) ...[
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: const LinearProgressIndicator(minHeight: 3, color: Brand.gold, backgroundColor: Brand.stroke),
+        ),
+      ],
+      AnimatedSize(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        child: _outcome == null ? const SizedBox(width: double.infinity) : Padding(padding: const EdgeInsets.only(top: 16), child: _EarlyAccessResult(outcome: _outcome!)),
+      ),
+      const SizedBox(height: 16),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.lock_outline_rounded, size: 15, color: Brand.text3)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(s['ea_privacy'], style: const TextStyle(fontSize: 12.5, height: 1.5, color: Brand.text3))),
+      ]),
+    ]);
+
+    return _Section(
+      top: 72,
+      child: _Glass(
+        padding: EdgeInsets.all(w < 600 ? 22 : 40),
+        radius: 32,
+        glow: Brand.green,
+        child: wide
+            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: copy),
+                const SizedBox(width: 48),
+                Expanded(child: form),
+              ])
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [copy, const SizedBox(height: 24), form]),
+      ),
+    );
+  }
+}
+
+class _EarlyAccessResult extends StatelessWidget {
+  final EarlyAccessOutcome outcome;
+  const _EarlyAccessResult({required this.outcome});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final (Color color, IconData icon, String text, String? extra) = switch (outcome) {
+      EarlyAccessOutcome.invited => (Brand.green, Icons.check_circle_rounded, s['ea_success'], s['ea_spam']),
+      EarlyAccessOutcome.alreadyRegistered => (Brand.gold, Icons.mark_email_read_rounded, s['ea_duplicate'], s['ea_spam']),
+      EarlyAccessOutcome.captchaFailed => (const Color(0xFFFF6B6B), Icons.error_outline_rounded, s['ea_captcha'], null),
+      EarlyAccessOutcome.rateLimited => (const Color(0xFFFF6B6B), Icons.timer_outlined, s['ea_rate'], null),
+      _ => (const Color(0xFFFF6B6B), Icons.error_outline_rounded, s['ea_error'], null),
+    };
+    return Semantics(
+      key: const ValueKey('ea-result'),
+      liveRegion: true,
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withValues(alpha: 0.45)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(text, style: const TextStyle(fontSize: 15.5, height: 1.45, fontWeight: FontWeight.w700, color: Brand.text)),
+              if (extra != null) ...[
+                const SizedBox(height: 4),
+                Text(extra, style: const TextStyle(fontSize: 13.5, height: 1.4, color: Brand.text2)),
+              ],
             ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ============================================================================ inside afreet (real app screenshots)
+
+/// One supplied screenshot of Afreet on a car display (file in assets/screenshots/).
+/// [aspect] = image width / height, measured from the file, so the frame never distorts it.
+/// Captions come from the text table: `shot_KEY_t` (title) and `shot_KEY_d` (one line).
+class _Shot {
+  final String file, key;
+  final double aspect;
+  const _Shot(this.file, this.aspect, this.key);
+}
+
+/// Captions describe only what is visible in each image.
+const List<_Shot> _shots = [
+  _Shot('assets/screenshots/dashboard-wide.jpeg', 1448 / 1086, 'dashboard'),
+  _Shot('assets/screenshots/home-tall.jpeg', 1086 / 1448, 'home'),
+  _Shot('assets/screenshots/clock-flip.jpeg', 1448 / 1086, 'flip'),
+  _Shot('assets/screenshots/clock-hour-scale.jpeg', 1448 / 1086, 'hourscale'),
+  _Shot('assets/screenshots/clock-analog.jpeg', 1086 / 1448, 'analog'),
+  _Shot('assets/screenshots/clock-energy-ring.jpeg', 1086 / 1448, 'ring'),
+];
+
+class _InsideAfreet extends StatelessWidget {
+  const _InsideAfreet();
+
+  @override
+  Widget build(BuildContext context) {
+    const shots = _shots;
+    if (shots.isEmpty) return const SizedBox.shrink(); // hidden until real screenshots exist
+    final s = S.of(context);
+    final w = MediaQuery.sizeOf(context).width;
+    final cardH = w < 600 ? 360.0 : 460.0; // card height; width follows each image's own ratio
+    return _Section(
+      child: Column(children: [
+        _Heading(kicker: s['inside_kicker'], title: s['inside_title'], sub: s['inside_sub']),
+        const SizedBox(height: 40),
+        SizedBox(
+          height: cardH + 130,
+          // drag with touch, mouse or trackpad; Directionality makes the row start on the right in Arabic
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse, PointerDeviceKind.trackpad}),
+            child: ListView.separated(
+              key: const ValueKey('inside-afreet-list'),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              itemCount: shots.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 22),
+              // builder = lazy: only screenshots near the viewport are built and loaded
+              itemBuilder: (context, i) => Align(alignment: Alignment.topCenter, child: _ShotCard(shot: shots[i], maxHeight: cardH)),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _ShotCard extends StatelessWidget {
+  final _Shot shot;
+  final double maxHeight;
+  const _ShotCard({required this.shot, required this.maxHeight});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final vw = MediaQuery.sizeOf(context).width;
+    // same height for every card where possible; a wide image never exceeds ~85% of the screen width
+    var h = maxHeight;
+    var w = h * shot.aspect;
+    final maxW = vw * 0.85;
+    if (w > maxW) {
+      w = maxW;
+      h = w / shot.aspect;
+    }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return SizedBox(
+      key: ValueKey('shot-${shot.key}'),
+      width: w,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [BoxShadow(color: Brand.violet.withValues(alpha: 0.30), blurRadius: 36, offset: const Offset(0, 16))],
+          ),
+          // border painted on top (foreground) so it takes no layout space: the image keeps the exact w x h
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Brand.gold.withValues(alpha: 0.45), width: 1.5),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: SizedBox(
+              width: w,
+              height: h,
+              child: Image.asset(
+                shot.file,
+                key: ValueKey('shot-image-${shot.key}'),
+                fit: BoxFit.contain, // the box has the image's own ratio: no crop, no stretch
+                cacheWidth: (w * dpr).round(), // decode at display size
+                semanticLabel: s['shot_${shot.key}_t'],
+                errorBuilder: (_, _, _) => const ColoredBox(color: Brand.night1, child: Center(child: Icon(Icons.image_not_supported_rounded, color: Brand.text3))),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(s['shot_${shot.key}_t'], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Brand.text)),
+        const SizedBox(height: 4),
+        Text(s['shot_${shot.key}_d'], maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.45, color: Brand.text2)),
+      ]),
     );
   }
 }
