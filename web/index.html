@@ -1,46 +1,99 @@
 <!DOCTYPE html>
-<html>
+<html lang="ar" dir="rtl">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+  <!-- Replaced by `flutter build --base-href`. Must start and end with "/". -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>عفريت درايف - عربيتك تستاهل شاشة أذكى | تطبيق Android Auto</title>
+  <meta name="description" content="AFREET DRIVE turns your Android Auto screen into a premium cockpit: world radio, YouTube, podcasts, 41 speed gauges, smart parking, fuel and maintenance logs, Car SOS crash detection and a voice assistant in English and Egyptian Arabic. Free 24-hour trial.">
+  <meta name="theme-color" content="#040506">
+  <meta name="color-scheme" content="dark">
+
+  <!-- Social previews -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="عفريت درايف - عربيتك تستاهل شاشة أذكى">
+  <meta property="og:description" content="يوتيوب وراديو مصري وبودكاست، و41 عداد سرعة و76 ساعة، وركن ذكي، واستغاثة السيارة، ومساعد صوتي بيفهمك بالمصري - على شاشة Android Auto في عربيتك. جرّبه 24 ساعة ببلاش.">
+  <meta property="og:image" content="assets/assets/screenshots/dashboard-wide.jpeg">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <!-- Structured data (prices = lib/site/brand.dart Offer; keep in sync) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "AFREET DRIVE",
+    "applicationCategory": "AutomotiveApplication",
+    "operatingSystem": "Android 12+, Android Auto",
+    "inLanguage": ["en", "ar"],
+    "description": "Android Auto companion: world radio, YouTube, podcasts, speed gauges, smart parking, fuel and maintenance logs, Car SOS and a voice assistant.",
+    "offers": [
+      {"@type": "Offer", "name": "Monthly", "price": "99", "priceCurrency": "EGP"},
+      {"@type": "Offer", "name": "Yearly", "price": "499", "priceCurrency": "EGP"},
+      {"@type": "Offer", "name": "Lifetime", "price": "999", "priceCurrency": "EGP"}
+    ]
+  }
+  </script>
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="afreetcarplayshowcase">
+  <meta name="apple-mobile-web-app-title" content="AFREET DRIVE">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>afreetcarplayshowcase</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body { margin: 0; background: #040506; }
+    /* shown until Flutter paints its first frame */
+    #afreet-loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      background: radial-gradient(circle at 50% 45%, rgba(61,255,162,.10), #040506 55%); color: #f3f6f4; font: 600 13px/1.4 system-ui, sans-serif;
+      letter-spacing: .3em; z-index: 9; transition: opacity .4s; }
+    #afreet-loading .bar { width: 120px; height: 2px; background: rgba(255,255,255,.1); overflow: hidden; border-radius: 2px; }
+    #afreet-loading .bar::after { content: ""; display: block; width: 40%; height: 100%; background: #3dffa2; animation: afreet-load 1.1s ease-in-out infinite; }
+    @keyframes afreet-load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @media (prefers-reduced-motion: reduce) { #afreet-loading .bar::after { animation: none; width: 100%; } }
+    /* crawler / no-JS text, visually hidden (the page itself is drawn by Flutter) */
+    .afreet-seo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <div id="afreet-loading" aria-hidden="true"><div>AFREET <span style="color:#3dffa2">DRIVE</span></div><div class="bar"></div></div>
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
+  <!-- Text for search engines and no-JS visitors. Keep it in line with lib/site/i18n.dart. -->
+  <main class="afreet-seo">
+    <h1>AFREET DRIVE - Transform Every Drive Into an Experience</h1>
+    <p>AFREET DRIVE is an Android phone app with a full Android Auto interface.</p>
+    <h2>Features</h2>
+    <ul>
+      <li>Car dashboard for Android Auto with continue watching, radio, weather, speed and vehicle maintenance.</li>
+      <li>Voice assistant that understands English and Egyptian Arabic, on the device.</li>
+      <li>Drive Intelligence trip reports; Speed Pro with 41 gauge designs, calibration and your own speed alerts.</li>
+      <li>Car SOS: crash detection with a cancellable countdown and an SMS with your location to up to 3 contacts.</li>
+      <li>World radio, podcasts, YouTube, YouTube Kids, IPTV (your own playlists), My Videos and 70 ambient sounds.</li>
+      <li>Smart parking with reminders and find-my-car, fuel tracker, weather, 76 clock designs, 6 car themes, English and Arabic.</li>
+    </ul>
+    <h2>Pricing</h2>
+    <p>Free 24-hour trial. Monthly 99 EGP, Yearly 499 EGP, Lifetime 999 EGP. Licenses are bought on WhatsApp.</p>
+    <noscript><p>Please enable JavaScript to see the interactive AFREET DRIVE showcase.</p></noscript>
+  </main>
+
+  <!--
+    Analytics hook: the site emits funnel events (hero_cta_click, explore_features_click, feature_view,
+    demo_screen_view, premium_cta_click, purchase_initiated, early_access_result, ...) to window.dataLayer
+    when a tag manager created it, and as a DOM event:
+      window.addEventListener('afreet:analytics', function (e) { console.log(e.detail); });
   -->
+  <script>
+    // hide the loading screen once Flutter has rendered
+    window.addEventListener('flutter-first-frame', function () {
+      var l = document.getElementById('afreet-loading');
+      if (l) { l.style.opacity = '0'; setTimeout(function () { l.remove(); }, 450); }
+    });
+  </script>
+
   <!-- Early Access: Cloudflare Turnstile (anti-bot). Only the public site key is used in the page. -->
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
   <script>

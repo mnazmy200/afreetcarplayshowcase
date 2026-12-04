@@ -1,0 +1,16 @@
+{
+  "name": "afreet-internal-testing-worker",
+  "private": true,
+  "type": "module",
+  "description": "GitHub Actions worker: adds/removes Internal Testing testers in Google Play Console (Playwright) and reports verified results to Supabase.",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "run": "node src/main.ts run",
+    "dry-run": "node src/main.ts dry-run",
+    "login": "node src/main.ts login"
+  },
+  "dependencies": {
+    "playwright": "1.65.2"
+  }
+}

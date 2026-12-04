@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<!--
+  Afreet Internal Testing - admin dashboard (static page; holds no data and no secrets).
+  It calls the internal-testing-admin Edge Function with the admin token you type in. The token is kept
+  in sessionStorage only (cleared when the tab closes). All values are inserted as text, never as HTML.
+  Closed Testing (Early Access) is managed separately and is not shown or changed here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Afreet · Internal Testing admin</title>
+<style>
+  :root { --bg:#0b1210; --card:#121c18; --line:#24332c; --text:#e7f2ec; --muted:#93a89d; --neon:#2fe38a; --amber:#ffb547; --red:#ff5a5f; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1280px; margin:0 auto; padding:24px; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:15px; margin:0 0 12px; color:var(--muted); font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:16px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .stat { border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .stat b { display:block; font-size:22px; }
+  .stat span { color:var(--muted); font-size:12px; }
+  input, select, button { font:inherit; color:var(--text); background:#0e1714; border:1px solid var(--line); border-radius:9px; padding:7px 10px; }
+  button { cursor:pointer; } button:hover { border-color:var(--neon); } button.primary { background:var(--neon); color:#04120a; border-color:var(--neon); font-weight:700; }
+  button.danger:hover { border-color:var(--red); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid var(--line); }
+  .s-invited{color:var(--neon);border-color:var(--neon)} .s-failed{color:var(--red);border-color:var(--red)}
+  .s-expired{color:var(--amber);border-color:var(--amber)} .s-pending,.s-processing{color:#8fc8ff;border-color:#8fc8ff} .s-removed{color:var(--muted)}
+  .muted { color:var(--muted); } .warn { color:var(--amber); } .err { color:var(--red); }
+  .bar { height:8px; border-radius:99px; background:var(--line); overflow:hidden; } .bar i { display:block; height:100%; background:var(--neon); }
+  #msg { min-height:20px; }
+  td .row { gap:6px; } td button { padding:3px 8px; font-size:12px; }
+  @media (max-width:800px){ .hide-sm{display:none} }
+</style>
+</head>
+<body>
+<main>
+  <h1>Internal Testing</h1>
+  <p class="muted" style="margin-top:0">Google Play Internal Testing tester list (max 100). Removing a tester stops new installs and updates from this track for them. It does not uninstall the app or revoke a copy they already installed.</p>
+
+  <div class="card" id="login">
+    <h2>Connect</h2>
+    <div class="row">
+      <input id="endpoint" size="60" placeholder="https://&lt;ref&gt;.supabase.co/functions/v1/internal-testing-admin" autocomplete="off">
+      <input id="token" type="password" size="40" placeholder="INTERNAL_TESTING_ADMIN_TOKEN" autocomplete="off">
+      <button class="primary" id="connect">Connect</button>
+      <button id="logout">Forget token</button>
+    </div>
+  </div>
+
+  <div id="app" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Status</h2>
+        <div class="row"><button id="refresh">Refresh</button><button id="runNow">Run sync now</button></div>
+      </div>
+      <p id="automation"></p>
+      <div class="bar"><i id="capbar" style="width:0"></i></div>
+      <div class="grid" id="stats" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Testers</h2>
+      <div class="row" style="margin-bottom:10px">
+        <input id="q" placeholder="Search email">
+        <select id="status">
+          <option value="">All statuses</option>
+          <option>pending</option><option>processing</option><option>invited</option>
+          <option>failed</option><option>expired</option><option>removed</option>
+        </select>
+        <button id="search">Search</button>
+        <span class="muted" id="total"></span>
+      </div>
+      <div style="overflow:auto"><table>
+        <thead><tr><th>Email</th><th>Status</th><th>Expires</th><th class="hide-sm">Invited</th><th class="hide-sm">Opt-in email</th><th class="hide-sm">Last error</th><th>Actions</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>Add a VIP / permanent tester</h2>
+      <div class="row">
+        <input id="vipEmail" placeholder="name@gmail.com" size="32">
+        <select id="vipLocale"><option value="en">English email</option><option value="ar">Arabic email</option></select>
+        <button id="vipAdd">Add as protected</button>
+      </div>
+      <p class="muted">Protected testers never expire and are never removed automatically.</p>
+    </div>
+
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="row">
+        <label>Capacity <input id="setCap" type="number" min="1" max="100" style="width:80px"></label>
+        <label>Expiry (days) <input id="setExp" type="number" min="1" max="3650" style="width:90px"></label>
+        <label>Max add attempts <input id="setAtt" type="number" min="1" max="20" style="width:70px"></label>
+        <button id="saveSettings">Save</button>
+      </div>
+      <p class="muted">A new expiry period applies to testers invited from now on.</p>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Audit log</h2><button id="auditAll">Show latest</button></div>
+      <div style="overflow:auto"><table><thead><tr><th>Time</th><th>Event</th><th>Actor</th><th>Request</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div>
+    </div>
+  </div>
+  <p id="msg"></p>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var endpoint = localStorage.getItem('it_admin_endpoint') || '';
+  var token = sessionStorage.getItem('it_admin_token') || '';
+  $('endpoint').value = endpoint;
+
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; }
+  function fmt(t) { if (!t) return '—'; var d = new Date(t); return isNaN(d) ? '—' : d.toLocaleString(); }
+  function msg(text, cls) { var m = $('msg'); m.textContent = text || ''; m.className = cls || ''; }
+
+  async function api(body) {
+    var res = await fetch(endpoint, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    var data = null; try { data = await res.json(); } catch (e) {}
+    if (res.status === 401) { sessionStorage.removeItem('it_admin_token'); token = ''; showLogin(); throw new Error('Wrong token'); }
+    if (!res.ok || !data || !data.ok) throw new Error((data && data.code) || ('HTTP ' + res.status));
+    return data;
+  }
+
+  function showLogin() { $('app').hidden = true; $('login').hidden = false; }
+
+  async function loadStats() {
+    var s = (await api({ action: 'stats' })).stats;
+    var a = s.automation || {}, c = s.capacity || {};
+    var auto = $('automation'); auto.textContent = '';
+    var label = { ok: 'Working', unknown: 'Not run yet', needs_reauth: 'NEEDS SIGN-IN: run "npm run login" on your PC and update the PLAY_CONSOLE_STORAGE_STATE secret',
+      ui_changed: 'PLAY CONSOLE CHANGED: selectors need updating (see automation/internal-testing/src/play_console.ts)',
+      list_integrity: 'STOPPED: an existing tester went missing after a save; check the list in Play Console', error: 'Last run failed (retried automatically)' }[a.status] || a.status;
+    auto.appendChild(el('b', 'Automation: ' + label, a.status === 'ok' ? '' : (a.status === 'unknown' ? 'muted' : 'warn')));
+    auto.appendChild(el('span', '  · last run ' + fmt(a.last_run_at) + ' · last verified sync ' + fmt(a.last_sync_at) + (a.locked ? ' · running now' : ''), 'muted'));
+    $('capbar').style.width = (c.capacity ? Math.min(100, 100 * c.used / c.capacity) : 0) + '%';
+    var st = $('stats'); st.textContent = '';
+    var by = s.by_status || {};
+    [['Spots left', c.available], ['In use', c.used + ' / ' + c.capacity], ['Added by hand in Play', c.unmanaged], ['Play list size', c.list_size == null ? '—' : c.list_size],
+     ['Pending', (by.pending || 0) + (by.processing || 0)], ['Invited', by.invited || 0], ['Failed', by.failed || 0], ['Awaiting removal', by.expired || 0],
+     ['Removed', by.removed || 0], ['Protected', s.protected], ['Opt-in emails failed', s.emails_failed]].forEach(function (p) {
+      var d = el('div', null, 'stat'); d.appendChild(el('b', p[1] == null ? '—' : p[1])); d.appendChild(el('span', p[0])); st.appendChild(d);
+    });
+    $('setCap').value = c.capacity; $('setExp').value = c.expiry_days; $('setAtt').value = a.max_attempts;
+  }
+
+  function action(label, act, row, cls, confirmText) {
+    var b = el('button', label, cls);
+    b.onclick = async function () {
+      if (confirmText && !confirm(confirmText)) return;
+      b.disabled = true;
+      try { await api({ action: act, id: row.id }); msg(label + ': done', ''); await refresh(); }
+      catch (e) { msg(label + ' failed: ' + e.message, 'err'); b.disabled = false; }
+    };
+    return b;
+  }
+
+  async function loadRows() {
+    var body = { action: 'list', limit: 500 };
+    if ($('q').value.trim()) body.q = $('q').value.trim();
+    if ($('status').value) body.status = $('status').value;
+    var data = await api(body);
+    $('total').textContent = data.total + ' total';
+    var tb = $('rows'); tb.textContent = '';
+    data.rows.forEach(function (r) {
+      var tr = el('tr');
+      var em = el('td'); em.appendChild(el('div', r.email)); if (r.protected) em.appendChild(el('span', '★ protected' + (r.protected_note ? ' – ' + r.protected_note : ''), 'muted'));
+      tr.appendChild(em);
+      var st = el('td'); st.appendChild(el('span', r.status, 'pill s-' + r.status)); if (r.status === 'failed') st.appendChild(el('div', 'attempts: ' + r.attempts, 'muted')); tr.appendChild(st);
+      tr.appendChild(el('td', r.protected ? 'never' : fmt(r.expires_at)));
+      tr.appendChild(el('td', fmt(r.invited_at), 'hide-sm'));
+      tr.appendChild(el('td', r.status === 'invited' || r.email_status !== 'not_sent' ? r.email_status + (r.email_sent_at ? ' · ' + fmt(r.email_sent_at) : '') : '—', 'hide-sm'));
+      tr.appendChild(el('td', r.last_error || '', 'hide-sm muted'));
+      var acts = el('td'); var box = el('div', null, 'row');
+      if (r.status === 'failed') box.appendChild(action('Retry', 'retry', r));
+      if (r.status !== 'removed') box.appendChild(r.protected ? action('Unprotect', 'unprotect', r) : action('Protect', 'protect', r));
+      if (r.status === 'invited' && !r.protected) box.appendChild(action('Remove now', 'remove_now', r, 'danger', 'Remove ' + r.email + ' from the Internal Testing list on the next run? (Their installed copy is not uninstalled.)'));
+      if (r.status === 'invited') box.appendChild(action('Resend email', 'resend_email', r));
+      var hist = el('button', 'History'); hist.onclick = function () { loadAudit(r.id); }; box.appendChild(hist);
+      acts.appendChild(box); tr.appendChild(acts);
+      tb.appendChild(tr);
+    });
+  }
+
+  async function loadAudit(id) {
+    var data = await api(id ? { action: 'audit', id: id, limit: 200 } : { action: 'audit', limit: 200 });
+    var tb = $('audit'); tb.textContent = '';
+    data.audit.forEach(function (a) {
+      var tr = el('tr');
+      tr.appendChild(el('td', fmt(a.at))); tr.appendChild(el('td', a.event)); tr.appendChild(el('td', a.actor));
+      tr.appendChild(el('td', a.request_id ? a.request_id.slice(0, 8) : '—', 'muted'));
+      tr.appendChild(el('td', a.detail && Object.keys(a.detail).length ? JSON.stringify(a.detail) : '', 'muted'));
+      tb.appendChild(tr);
+    });
+    $('audit').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  async function refresh() { await Promise.all([loadStats(), loadRows()]); }
+
+  async function start() {
+    try { await refresh(); $('login').hidden = true; $('app').hidden = false; msg(''); loadAudit(null).catch(function () {}); }
+    catch (e) { msg('Could not connect: ' + e.message, 'err'); }
+  }
+
+  $('connect').onclick = function () {
+    endpoint = $('endpoint').value.trim(); token = $('token').value.trim();
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/internal-testing-admin$/i.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(endpoint)) { msg('Endpoint must be your internal-testing-admin function URL', 'err'); return; }
+    localStorage.setItem('it_admin_endpoint', endpoint); sessionStorage.setItem('it_admin_token', token); $('token').value = '';
+    start();
+  };
+  $('logout').onclick = function () { sessionStorage.removeItem('it_admin_token'); token = ''; showLogin(); msg('Token forgotten'); };
+  $('refresh').onclick = function () { refresh().catch(function (e) { msg(e.message, 'err'); }); };
+  $('search').onclick = function () { loadRows().catch(function (e) { msg(e.message, 'err'); }); };
+  $('auditAll').onclick = function () { loadAudit(null).catch(function (e) { msg(e.message, 'err'); }); };
+  $('runNow').onclick = async function () {
+    try { var r = await api({ action: 'run_now' }); msg(r.dispatch === 'sent' ? 'Sync started on GitHub Actions' : 'Dispatch ' + r.dispatch + ' (the schedule runs every 30 minutes)'); }
+    catch (e) { msg(e.message, 'err'); }
+  };
+  $('vipAdd').onclick = async function () {
+    try { var r = await api({ action: 'add_vip', email: $('vipEmail').value, locale: $('vipLocale').value }); msg(r.code === 'queued' ? 'VIP queued' : 'Existing tester protected'); $('vipEmail').value = ''; await refresh(); }
+    catch (e) { msg('Add VIP failed: ' + e.message, 'err'); }
+  };
+  $('saveSettings').onclick = async function () {
+    var n = function (id) { var v = $(id).value.trim(); return v === '' ? undefined : Number(v); };
+    try { await api({ action: 'settings', capacity: n('setCap'), expiry_days: n('setExp'), max_attempts: n('setAtt') }); msg('Settings saved'); await refresh(); }
+    catch (e) { msg('Settings not saved: ' + e.message, 'err'); }
+  };
+
+  if (endpoint && token) start(); else showLogin();
+})();
+</script>
+</body>
+</html>

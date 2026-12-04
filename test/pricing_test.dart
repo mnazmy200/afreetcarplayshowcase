@@ -1,147 +1,120 @@
-// Pricing section: EGP plans, Yearly highlighted, free-trial primary CTA, WhatsApp secondary CTA.
-import 'package:afreetcarplayshowcase/early_access/early_access_client.dart';
-import 'package:afreetcarplayshowcase/main.dart';
+// Pricing: free trial + EGP plans, Lifetime best value, per-plan WhatsApp purchase with analytics,
+// "Unlock Premium" CTAs, no online-payment UI, Arabic, mobile.
 import 'package:afreetcarplayshowcase/open_url.dart';
+import 'package:afreetcarplayshowcase/site/analytics.dart';
+import 'package:afreetcarplayshowcase/site/brand.dart';
 import 'package:afreetcarplayshowcase/whatsapp.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _NoopClient implements EarlyAccessClient {
-  int calls = 0;
-  @override
-  Future<EarlyAccessOutcome> submit({required String email, required String locale}) async {
-    calls++;
-    return EarlyAccessOutcome.invited;
-  }
-}
+import 'support.dart';
 
-final trialCta = find.byKey(const ValueKey('pricing-trial-cta'));
-final whatsappCta = find.byKey(const ValueKey('pricing-whatsapp-cta'));
 Finder inPlan(String plan, Finder f) => find.descendant(of: find.byKey(ValueKey('plan-$plan')), matching: f);
-final scrollable = find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first;
 
 Future<void> openPricing(WidgetTester tester, {Size size = const Size(1400, 1000), bool arabic = false}) async {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(const ShowcaseApp());
-  await tester.pump(const Duration(seconds: 1));
-  if (arabic) {
-    await tester.tap(find.text('العربية'));
-    await tester.pump(const Duration(seconds: 1));
-  }
-  await tester.scrollUntilVisible(whatsappCta, 300, scrollable: scrollable);
-  await Scrollable.ensureVisible(tester.element(trialCta), alignment: 0.4);
-  await tester.pump(const Duration(milliseconds: 300));
+  await openSite(tester, size: size, arabic: arabic);
+  await bringIntoView(tester, find.byKey(const ValueKey('plan-month')));
 }
 
 void main() {
   late List<String> opened;
-  late _NoopClient client;
+  late List<(String, Map<String, Object?>)> events;
   setUp(() {
     opened = [];
     openExternalUrl = opened.add;
-    earlyAccessClient = client = _NoopClient();
+    events = [];
+    analyticsSink = (e, p) => events.add((e, p));
   });
 
-  // ------------------------------------------------------------------ WhatsApp links (pure)
-
-  test('WhatsApp link: number 201551111711 and the exact English / Arabic pre-filled messages', () {
-    for (final (lang, msg) in [
-      ('en', 'Hello Afreet Team, I would like to purchase an Afreet license. Please share the available plans and payment details.'),
-      ('ar', 'مرحبًا فريق عفريت، أريد شراء ترخيص لتطبيق Afreet. برجاء إرسال تفاصيل الخطط وطرق الدفع.'),
-    ]) {
-      final uri = Uri.parse(whatsappUrl(lang));
-      expect(uri.scheme, 'https');
-      expect(uri.host, 'wa.me');
-      expect(uri.path, '/201551111711');
-      expect(uri.queryParameters['text'], msg, reason: lang);
-      expect(whatsappUrl(lang), isNot(contains('+')), reason: 'spaces are %20, not +');
-    }
+  test('every WhatsApp link is the QR chat link, in both languages and for every plan', () {
+    const link = 'https://wa.me/qr/ZQ567PTKBIMMJ1?s=v';
+    expect(whatsappUrl('en'), link);
+    expect(whatsappUrl('ar'), link);
+    expect(whatsappPlanUrl('en', plan: 'Lifetime', price: '999 EGP'), link);
+    expect(whatsappPlanUrl('ar', plan: 'مدى الحياة', price: '999 جنيه'), link);
   });
 
-  // ------------------------------------------------------------------ English
+  test('prices come from Offer', () {
+    expect([Offer.monthly, Offer.yearly, Offer.lifetime], [99, 499, 999]);
+    expect(Offer.money(999, 'en'), '999 EGP');
+    expect(Offer.money(999, 'ar'), '999 جنيه');
+  });
 
-  testWidgets('English: three EGP plans with the right billing, Yearly highlighted as best value', (tester) async {
+  testWidgets('trial + three EGP plans; Lifetime is the highlighted best value', (tester) async {
     await openPricing(tester);
-    for (final (plan, name, price, period) in [
-      ('month', 'Monthly', '99', 'per month'),
-      ('year', 'Yearly', '499', 'per year'),
-      ('lifetime', 'Lifetime', '999', 'one-time payment'),
-    ]) {
-      expect(inPlan(plan, find.text(name)), findsOneWidget, reason: plan);
-      expect(inPlan(plan, find.text(price)), findsOneWidget, reason: plan);
-      expect(inPlan(plan, find.text('EGP')), findsOneWidget, reason: plan);
-      expect(inPlan(plan, find.text(period)), findsOneWidget, reason: plan);
-    }
-    expect(inPlan('year', find.text('BEST VALUE')), findsOneWidget);
-    expect(find.text('BEST VALUE'), findsOneWidget, reason: 'only the yearly plan is highlighted');
-    expect(find.textContaining('\$'), findsNothing, reason: 'no dollar prices left');
-    expect(find.textContaining('Save '), findsNothing, reason: 'no invented savings');
-    expect(find.text('All prices are in Egyptian pounds (EGP).'), findsOneWidget);
+    expect(inPlan('trial', find.text('24 hours')), findsOneWidget);
+    expect(inPlan('month', find.text('99 EGP')), findsOneWidget);
+    expect(inPlan('month', find.text('/ month')), findsOneWidget);
+    expect(inPlan('year', find.text('499 EGP')), findsOneWidget);
+    expect(inPlan('year', find.text('About 42 EGP a month - under 1.5 EGP a day.')), findsOneWidget);
+    expect(inPlan('life', find.text('999 EGP')), findsOneWidget);
+    expect(inPlan('life', find.text('one payment')), findsOneWidget);
+    expect(inPlan('life', find.text('Best value')), findsOneWidget);
+    expect(find.text('Best value'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('English: primary CTA = free trial (goes to the existing trial form), secondary = WhatsApp', (tester) async {
+  testWidgets('every plan has its own buy button: WhatsApp + purchase_initiated event', (tester) async {
     await openPricing(tester);
-    expect(find.descendant(of: trialCta, matching: find.text('Try Afreet First — Free Trial')), findsOneWidget);
-    expect(find.descendant(of: whatsappCta, matching: find.text('Buy a License via WhatsApp')), findsOneWidget);
-    // the trial button is the filled (primary) one; WhatsApp is the outline (secondary) one
-    expect(tester.getRect(trialCta).top, lessThan(tester.getRect(whatsappCta).top), reason: 'trial comes first');
-
-    await tester.tap(whatsappCta);
-    await tester.pump();
-    expect(opened, [whatsappUrl('en')]);
-
-    await tester.tap(trialCta);
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 100)); // let the 700 ms scroll animation run
+    for (final (plan, price) in [('month', 99), ('year', 499), ('life', 999)]) {
+      await tapCentered(tester, find.byKey(ValueKey('buy-$plan')));
+      final e = events.lastWhere((e) => e.$1 == 'purchase_initiated');
+      expect(e.$2['plan'], plan);
+      expect(e.$2['price'], price);
+      expect(e.$2['channel'], 'whatsapp');
     }
-    final email = find.descendant(of: find.byKey(const ValueKey('ea-email')), matching: find.byType(TextField));
-    expect(email, findsOneWidget);
-    final r = tester.getRect(email);
-    expect(r.top >= 0 && r.bottom <= 1000, isTrue, reason: 'scrolled to the existing early-access / free-trial form');
-    expect(client.calls, 0, reason: 'nothing is submitted by just scrolling');
-    expect(opened.length, 1, reason: 'the trial button opens no external link');
+    expect(opened, List.filled(3, whatsappUrl('en')));
+  });
+
+  testWidgets('free-trial CTA goes to the Get section, not to a payment', (tester) async {
+    await openPricing(tester);
+    await tester.tap(find.byKey(const ValueKey('pricing-trial-cta')));
+    await frames(tester, 40);
+    expect(opened, isEmpty);
+    expect(tester.getRect(find.byKey(const ValueKey('ea-submit'))).top, inInclusiveRange(0, 1000), reason: 'scrolled to the form');
+    expect(events.any((e) => e.$1 == 'hero_cta_click' && e.$2['location'] == 'pricing_trial'), isTrue);
+  });
+
+  testWidgets('"Unlock Premium" (final CTA) scrolls to pricing and is tracked', (tester) async {
+    await openSite(tester);
+    await bringIntoView(tester, find.byKey(const ValueKey('final-premium')));
+    await tester.tap(find.byKey(const ValueKey('final-premium')));
+    await frames(tester, 40);
+    expect(events.any((e) => e.$1 == 'premium_cta_click' && e.$2['location'] == 'final'), isTrue);
+    expect(tester.getRect(find.text('Try everything. Then keep it.')).top, inInclusiveRange(0, 1000));
+  });
+
+  testWidgets('hero "Get AFREET DRIVE" scrolls to the Early Access form', (tester) async {
+    await openSite(tester);
+    await tester.tap(find.byKey(const ValueKey('hero-get')));
+    await frames(tester, 40);
+    expect(events.any((e) => e.$1 == 'hero_cta_click' && e.$2['location'] == 'hero'), isTrue);
+    expect(tester.getRect(find.byKey(const ValueKey('ea-submit'))).top, inInclusiveRange(0, 1000));
   });
 
   testWidgets('no online-payment UI or wording anywhere on the page', (tester) async {
-    await openPricing(tester);
-    for (final t in ['Pay ', 'checkout', 'Checkout', 'Encrypted', 'Complete your purchase']) {
-      expect(find.textContaining(t), findsNothing, reason: t);
+    await openSite(tester);
+    for (final w in ['Credit card', 'Pay now', 'Checkout', 'Visa', 'PayPal']) {
+      expect(find.textContaining(w), findsNothing);
     }
   });
 
-  // ------------------------------------------------------------------ Arabic
-
-  testWidgets('Arabic: RTL, prices in جنيه, Arabic billing words, Arabic CTAs and WhatsApp message', (tester) async {
+  testWidgets('Arabic: RTL, prices in جنيه, Egyptian Arabic billing words and CTAs', (tester) async {
     await openPricing(tester, arabic: true);
-    expect(Directionality.of(tester.element(trialCta)), TextDirection.rtl);
-    for (final (plan, price, period) in [('month', '99', 'شهريًا'), ('year', '499', 'سنويًا'), ('lifetime', '999', 'مدى الحياة')]) {
-      expect(inPlan(plan, find.text(price)), findsOneWidget, reason: plan);
-      expect(inPlan(plan, find.text('جنيه')), findsOneWidget, reason: plan);
-      expect(inPlan(plan, find.text(period)), findsOneWidget, reason: plan);
-    }
-    expect(inPlan('year', find.text('أفضل قيمة')), findsOneWidget);
-    expect(find.descendant(of: trialCta, matching: find.text('جرّب عفريت مجانًا الأول')), findsOneWidget);
-    expect(find.descendant(of: whatsappCta, matching: find.text('لشراء الترخيص تواصل معنا عبر واتساب')), findsOneWidget);
-    await tester.tap(whatsappCta);
-    await tester.pump();
-    expect(opened, [whatsappUrl('ar')]);
+    expect(Directionality.of(tester.element(find.byKey(const ValueKey('plan-life')))), TextDirection.rtl);
+    expect(inPlan('life', find.text('999 جنيه')), findsOneWidget);
+    expect(inPlan('life', find.text('دفعة واحدة')), findsOneWidget);
+    expect(inPlan('life', find.text('خد مدى الحياة')), findsOneWidget);
+    expect(inPlan('month', find.text('/ شهر')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  // ------------------------------------------------------------------ mobile
-
-  testWidgets('mobile (360 px): stacked cards, full-width CTAs, no overflow', (tester) async {
+  testWidgets('mobile (360 px): one column, Lifetime listed first, no overflow', (tester) async {
     await openPricing(tester, size: const Size(360, 780));
+    final life = tester.getRect(find.byKey(const ValueKey('plan-life')));
+    final month = tester.getRect(find.byKey(const ValueKey('plan-month')));
+    expect(life.top, lessThan(month.top));
+    expect(life.width, closeTo(month.width, 0.5));
     expect(tester.takeException(), isNull);
-    final m = tester.getRect(find.byKey(const ValueKey('plan-month')));
-    final y = tester.getRect(find.byKey(const ValueKey('plan-year')));
-    expect(y.top, greaterThan(m.bottom), reason: 'cards stack vertically');
-    expect(tester.getRect(trialCta).width, greaterThan(250), reason: 'primary CTA is wide on phones');
-    await tester.tap(whatsappCta);
-    await tester.pump();
-    expect(opened, [whatsappUrl('en')]);
   });
 }

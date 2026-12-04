@@ -1,16 +1,11 @@
 // WhatsApp contact for buying an Afreet license (no online payment on the website).
-// Number 01551111711 (Egypt) -> international format 201551111711.
+// Every WhatsApp button on the page opens this QR-code chat link.
+// Note: wa.me/qr links do not support a pre-filled message.
 
-const String whatsappNumber = '201551111711';
+const String whatsappLink = 'https://wa.me/qr/ZQ567PTKBIMMJ1?s=v';
 
-const Map<String, String> whatsappMessages = {
-  'en': 'Hello Afreet Team, I would like to purchase an Afreet license. Please share the available plans and payment details.',
-  'ar': 'مرحبًا فريق عفريت، أريد شراء ترخيص لتطبيق Afreet. برجاء إرسال تفاصيل الخطط وطرق الدفع.',
-};
+/// WhatsApp chat link (same for every language).
+String whatsappUrl(String lang) => whatsappLink;
 
-/// wa.me link with the pre-filled message in the website's current language.
-/// Uri.encodeComponent encodes spaces as %20 (wa.me shows "+" literally).
-String whatsappUrl(String lang) {
-  final msg = whatsappMessages[lang == 'ar' ? 'ar' : 'en']!;
-  return 'https://wa.me/$whatsappNumber?text=${Uri.encodeComponent(msg)}';
-}
+/// WhatsApp chat link for buying a plan (same link; the plan cannot be pre-filled).
+String whatsappPlanUrl(String lang, {required String plan, required String price}) => whatsappLink;

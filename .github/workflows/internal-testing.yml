@@ -1,0 +1,62 @@
+# Afreet Internal Testing: adds new testers to / removes expired testers from the Google Play Console
+# Internal Testing email list, verifies the saved list, and reports the verified result to Supabase.
+# Independent of the Closed Testing channel (Supabase Edge Functions + Google Groups API), which this
+# workflow never touches.
+#
+# Started by: a sign-up (repository_dispatch from Supabase), the schedule (fallback + expiry cleanup),
+# or by hand (Actions tab -> Run workflow; choose dry-run to only read and plan).
+#
+# The repository is public: logs show counts and status codes only (no addresses), and no screenshots
+# or artifacts are uploaded.
+name: Internal Testing sync
+
+on:
+  repository_dispatch:
+    types: [internal-testing]
+  schedule:
+    - cron: "17,47 * * * *"   # every 30 minutes
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = apply changes; dry-run = read and plan only"
+        type: choice
+        options: [run, dry-run]
+        default: run
+
+permissions:
+  contents: read
+
+# Only one run may edit the tester list at a time (the server also holds a lease lock).
+concurrency:
+  group: internal-testing-play-console
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14        # below the server's 15-minute lock lease
+    defaults:
+      run:
+        working-directory: automation/internal-testing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: automation/internal-testing
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: automation/internal-testing/package-lock.json
+      # Google Chrome is preinstalled on ubuntu-latest; no browser download needed
+      - run: npm ci --no-audit --no-fund
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - run: npm test
+      - name: Sync tester list
+        run: node src/main.ts "${{ github.event.inputs.mode || 'run' }}"
+        env:
+          INTERNAL_TESTING_WORKER_URL: ${{ secrets.INTERNAL_TESTING_WORKER_URL }}
+          INTERNAL_TESTING_WORKER_TOKEN: ${{ secrets.INTERNAL_TESTING_WORKER_TOKEN }}
+          PLAY_CONSOLE_TESTERS_URL: ${{ secrets.PLAY_CONSOLE_TESTERS_URL }}
+          PLAY_INTERNAL_LIST_NAME: ${{ secrets.PLAY_INTERNAL_LIST_NAME }}
+          PLAY_CONSOLE_STORAGE_STATE: ${{ secrets.PLAY_CONSOLE_STORAGE_STATE }}

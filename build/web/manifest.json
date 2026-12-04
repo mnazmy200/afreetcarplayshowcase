@@ -1,11 +1,11 @@
 {
-    "name": "afreetcarplayshowcase",
-    "short_name": "afreetcarplayshowcase",
+    "name": "AFREET DRIVE",
+    "short_name": "AFREET DRIVE",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#040506",
+    "theme_color": "#040506",
+    "description": "AFREET DRIVE - Transform Every Drive Into an Experience.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
