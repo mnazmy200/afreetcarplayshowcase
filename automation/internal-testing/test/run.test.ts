@@ -6,15 +6,16 @@ import { AutomationError, type Api, type RunReport, runOnce, type TesterList, ty
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-type Calls = { finish: RunReport[]; abort: { code: string; message: string }[]; begin: number };
+type Calls = { finish: RunReport[]; abort: { code: string; message: string }[]; begin: number; preview: number; heartbeat: number };
 
 function fakeApi(work: Work): { api: Api; calls: Calls } {
-  const calls: Calls = { finish: [], abort: [], begin: 0 };
+  const calls: Calls = { finish: [], abort: [], begin: 0, preview: 0, heartbeat: 0 };
   return {
     calls,
     api: {
+      preview: async () => { calls.preview++; return work; },
       begin: async () => { calls.begin++; return work; },
-      heartbeat: async () => {},
+      heartbeat: async () => { calls.heartbeat++; },
       finish: async (_r, result) => { calls.finish.push(result); return { invited: result.added?.length ?? 0, emails: { sent: result.added?.length ?? 0, failed: 0 } }; },
       abort: async (_r, code, message) => { calls.abort.push({ code, message }); },
     },
@@ -157,13 +158,35 @@ test("capacity overflow: extra sign-ups are deferred back to the queue, list sta
   assert.deepEqual(calls.finish[0].deferred, [id(2)]);
 });
 
-test("dry run reads and plans but never saves; claimed work is returned unreported", async () => {
-  const { api, calls } = fakeApi({ locked: true, adds: [{ id: id(1), email: "x@gmail.com" }], removals: [], protected: [], managed: [], capacity: 100 });
+test("dry run: read-only preview, reads the list, ZERO Play Console writes and ZERO server reports", async () => {
+  const { api, calls } = fakeApi({ locked: true, adds: [{ id: id(1), email: "x@gmail.com" }], removals: [{ id: id(2), email: "a@gmail.com" }], protected: [], managed: [], capacity: 100 });
+  const pl = fakeList(["a@gmail.com", "b@gmail.com"]);
+  const out = await runOnce({ runId: "r", api, openList: pl.open, log, dryRun: true, heartbeatMs: 1 });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(out.status, "dry_run");
+  assert.deepEqual(out.counts, { list_size: 2, to_add: 1, to_remove: 1 });
+  assert.equal(pl.state.applies, 0, "no Play Console write");
+  assert.deepEqual([...pl.state.saved].sort(), ["a@gmail.com", "b@gmail.com"]);
+  assert.equal(calls.preview, 1);
+  assert.equal(calls.begin, 0, "no lock, no claim");
+  assert.equal(calls.finish.length + calls.abort.length + calls.heartbeat, 0, "nothing reported, so no email can be sent");
+});
+
+test("dry run with no queued work still opens and reads the list", async () => {
+  const { api, calls } = fakeApi({ locked: true, adds: [], removals: [], protected: [], managed: [], capacity: 100 });
   const pl = fakeList(["a@gmail.com"]);
   const out = await runOnce({ runId: "r", api, openList: pl.open, log, dryRun: true });
-  assert.equal(out.status, "dry_run");
-  assert.equal(pl.state.applies, 0);
-  assert.deepEqual(calls.finish, [{}]);
+  assert.equal(pl.state.opened, 1);
+  assert.equal(out.counts!.list_size, 1);
+  assert.equal(calls.finish.length, 0);
+});
+
+test("dry run that hits a sign-in wall reports nothing to the server", async () => {
+  const { api, calls } = fakeApi({ locked: true, adds: [], removals: [], protected: [], managed: [], capacity: 100 });
+  const out = await runOnce({ runId: "r", api, openList: fakeList([], "auth_wall").open, log, dryRun: true });
+  assert.equal(out.status, "needs_reauth");
+  assert.equal(out.exitCode, 2);
+  assert.equal(calls.abort.length + calls.finish.length, 0);
 });
 
 test("retry across runs: a failed run followed by a good run invites exactly once", async () => {

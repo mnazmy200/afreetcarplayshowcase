@@ -65,8 +65,15 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
 
   const { chromium } = await import("playwright");
   // Google Chrome (preinstalled on GitHub's ubuntu runners) rather than bundled Chromium
-  const browser = await chromium.launch({ channel: "chrome", headless: !cfg.headed });
-  const context = await browser.newContext({ storageState: statePath, locale: "en-US", viewport: { width: 1440, height: 1000 } });
+  let browser: Awaited<ReturnType<typeof chromium.launch>>;
+  let context: Awaited<ReturnType<typeof browser.newContext>>;
+  try {
+    browser = await chromium.launch({ channel: "chrome", headless: !cfg.headed });
+    context = await browser.newContext({ storageState: statePath, locale: "en-US", viewport: { width: 1440, height: 1000 } });
+  } finally {
+    // the session file is only needed to create the context: delete it straight away, success or not
+    rmSync(dir, { recursive: true, force: true });
+  }
   context.setDefaultTimeout(TIMEOUT);
   const page = await context.newPage();
 

@@ -16,6 +16,7 @@ export function httpApi(url: string, token: string, fetchImpl: typeof fetch = fe
     return data;
   }
   return {
+    preview: (runId) => call({ action: "preview", run_id: runId }) as Promise<Work>,
     begin: (runId) => call({ action: "begin", run_id: runId }) as Promise<Work>,
     heartbeat: async (runId) => { await call({ action: "heartbeat", run_id: runId }); },
     finish: (runId, result: RunReport) => call({ action: "finish", run_id: runId, result }),

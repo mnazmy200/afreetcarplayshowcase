@@ -4,7 +4,11 @@
 # workflow never touches.
 #
 # Started by: a sign-up (repository_dispatch from Supabase), the schedule (fallback + expiry cleanup),
-# or by hand (Actions tab -> Run workflow; choose dry-run to only read and plan).
+# or by hand (Actions tab -> Run workflow; dry-run only reads and plans).
+#
+# LIVE SWITCH: changes to the tester list happen only when the repository variable
+#   INTERNAL_TESTING_LIVE = true      (Settings > Secrets and variables > Actions > Variables)
+# Without it, scheduled and dispatched runs are skipped and a manual run can only be a dry run.
 #
 # The repository is public: logs show counts and status codes only (no addresses), and no screenshots
 # or artifacts are uploaded.
@@ -20,8 +24,8 @@ on:
       mode:
         description: "run = apply changes; dry-run = read and plan only"
         type: choice
-        options: [run, dry-run]
-        default: run
+        options: [dry-run, run]
+        default: dry-run
 
 permissions:
   contents: read
@@ -33,6 +37,8 @@ concurrency:
 
 jobs:
   sync:
+    # automatic runs only when live mode is switched on; manual runs always (dry-run unless live)
+    if: github.event_name == 'workflow_dispatch' || vars.INTERNAL_TESTING_LIVE == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 14        # below the server's 15-minute lock lease
     defaults:
@@ -53,10 +59,17 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
       - run: npm test
       - name: Sync tester list
-        run: node src/main.ts "${{ github.event.inputs.mode || 'run' }}"
         env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode || 'run' }}
+          LIVE: ${{ vars.INTERNAL_TESTING_LIVE }}
           INTERNAL_TESTING_WORKER_URL: ${{ secrets.INTERNAL_TESTING_WORKER_URL }}
           INTERNAL_TESTING_WORKER_TOKEN: ${{ secrets.INTERNAL_TESTING_WORKER_TOKEN }}
           PLAY_CONSOLE_TESTERS_URL: ${{ secrets.PLAY_CONSOLE_TESTERS_URL }}
           PLAY_INTERNAL_LIST_NAME: ${{ secrets.PLAY_INTERNAL_LIST_NAME }}
           PLAY_CONSOLE_STORAGE_STATE: ${{ secrets.PLAY_CONSOLE_STORAGE_STATE }}
+        run: |
+          if [ "$MODE" = "run" ] && [ "$LIVE" != "true" ]; then
+            echo "::error title=Live mode is off::Set the repository variable INTERNAL_TESTING_LIVE=true to allow changes to the tester list."
+            exit 1
+          fi
+          node src/main.ts "$MODE"
