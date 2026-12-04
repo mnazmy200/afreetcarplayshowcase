@@ -100,7 +100,7 @@ void main() {
       }
     }
     final viewed = {for (final e in events) if (e.$1 == 'feature_view') e.$2['feature']};
-    expect(viewed, containsAll(features.map((f) => f.id).where((id) => id != 'car_home')));
+    expect(viewed, containsAll(features.map((f) => f.id).where((id) => id != featuresIn(categories.first.id).first.id))); // the default one is shown without a click
     expect(tester.takeException(), isNull);
   });
 

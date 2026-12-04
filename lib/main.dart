@@ -34,6 +34,7 @@ import 'site/sections/intelligence.dart';
 import 'site/sections/pricing.dart';
 import 'site/sections/safety.dart';
 import 'site/sections/vision.dart';
+import 'site/sections/youtube.dart';
 
 /// Egyptian audience: Arabic by default; `?lang=en` opens the English page.
 void main() => runApp(ShowcaseApp(initialLang: Uri.base.queryParameters['lang'] == 'en' ? 'en' : 'ar'));
@@ -90,7 +91,7 @@ class _ShowcaseAppState extends State<ShowcaseApp> {
 bool showClosedTesting = false;
 
 /// Sections in page order; ids are the in-page anchors used by navigation.
-List<String> get _sections => ['top', 'cars', 'phones', 'vision', 'features', 'demo', 'intel', 'safety', 'compare', 'pricing',
+List<String> get _sections => ['top', 'youtube', 'cars', 'phones', 'vision', 'features', 'demo', 'intel', 'safety', 'compare', 'pricing',
       if (showClosedTesting) 'get', 'internal', 'faq', 'final', 'footer'];
 
 class ShowcasePage extends StatefulWidget {
@@ -177,6 +178,7 @@ class _ShowcasePageState extends State<ShowcasePage> {
     final w = MediaQuery.sizeOf(context).width;
     final children = <Widget>[
       _section('top', const HeroSection()),
+      _section('youtube', const YouTubeSection()),
       _section('cars', const RealCarsSection()),
       _section('phones', const PhoneTourSection()),
       _section('vision', const VisionSection()),
