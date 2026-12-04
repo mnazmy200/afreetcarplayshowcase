@@ -458,7 +458,7 @@ const Map<String, Map<String, String>> strings = {
     'it_queued_scheduled': 'You are in the queue. We will add you on Google Play automatically within about 30 minutes, then email your invitation.',
     'it_sent': 'Your invitation email has been sent. Open it on your phone with the same Google account and tap "Accept invite".',
     'it_duplicate': 'This email is already registered for Internal Testing. Check your inbox for the invitation.',
-    'it_full': 'Internal Testing is full right now. Try again in a few days, or join Early Access above.',
+    'it_full': 'Internal Testing is full right now. Try again in a few days, or message us on WhatsApp.',
     'it_unavailable': 'Internal Testing sign-up is temporarily unavailable. Message us on WhatsApp.',
 
     // ---- faq
@@ -923,7 +923,7 @@ const Map<String, Map<String, String>> strings = {
     'it_queued_scheduled': 'إنت في الطابور. هنضيفك على Google Play أوتوماتيك خلال حوالي نص ساعة، وبعدها هنبعتلك إيميل الدعوة.',
     'it_sent': 'إيميل الدعوة اتبعت! افتحه من موبايلك بنفس حساب جوجل ودوس "Accept invite".',
     'it_duplicate': 'الإيميل ده متسجل قبل كده في التجربة الداخلية. شوف الإيميل عشان الدعوة.',
-    'it_full': 'التجربة الداخلية مليانة دلوقتي. جرّب كمان كام يوم، أو اشترك في الوصول المبكر اللي فوق.',
+    'it_full': 'التجربة الداخلية مليانة دلوقتي. جرّب كمان كام يوم، أو كلمنا على واتساب.',
     'it_unavailable': 'التسجيل في التجربة الداخلية مش متاح دلوقتي. كلمنا على واتساب.',
 
     'faq_kicker': 'أسئلة',

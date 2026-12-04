@@ -75,11 +75,14 @@ void main() {
     analyticsSink = (e, p) => events.add(e);
   });
 
-  testWidgets('shows title, opt-in note and available spots', (tester) async {
+  testWidgets('same copy and layout as the (hidden) Early Access form', (tester) async {
     await openIt(tester);
-    expect(find.text('Get the newest build first.'), findsOneWidget);
-    expect(find.text('37 of 100 spots left'), findsOneWidget);
-    expect(find.textContaining('Accept invite'), findsOneWidget);
+    expect(find.text('Join Early Access.'), findsOneWidget, reason: 'shown once: the Closed Testing form is hidden');
+    expect(find.text('What happens next'), findsOneWidget);
+    expect(find.text('Your Google account email'), findsOneWidget);
+    expect(find.descendant(of: itSubmit, matching: find.text('Get AFREET DRIVE')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ea-submit')), findsNothing);
+    expect(find.text('37 of 100 spots left'), findsNothing, reason: 'no capacity counter, like Early Access');
     expect(tester.takeException(), isNull);
   });
 
@@ -89,7 +92,7 @@ void main() {
     await tester.enterText(itField, ' Buyer@Gmail.com ');
     await tester.tap(itSubmit);
     await tester.pump();
-    expect(find.text('Adding you to the queue...'), findsOneWidget);
+    expect(find.text('Sending your invitation...'), findsOneWidget);
     await tester.tap(itSubmit); // double submit ignored
     client.gate!.complete();
     await tester.pumpAndSettle();
@@ -122,7 +125,7 @@ void main() {
     await tester.tap(itSubmit);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('it-result-full')), findsOneWidget);
-    expect(find.text('All spots are taken'), findsNWidgets(2)); // capacity line + disabled button
+    expect(find.text('All spots are taken'), findsOneWidget); // disabled button
   });
 
   testWidgets('when full on load: field disabled and nothing can be sent', (tester) async {
@@ -136,7 +139,7 @@ void main() {
 
   testWidgets('Arabic copy and locale', (tester) async {
     await openIt(tester, arabic: true);
-    expect(find.text('فاضل 37 مكان من 100'), findsOneWidget);
+    expect(find.text('خش في الوصول المبكر.'), findsOneWidget);
     await tester.enterText(itField, 'arabi@gmail.com');
     await tester.tap(itSubmit);
     await tester.pumpAndSettle();
@@ -147,7 +150,7 @@ void main() {
     client.configured = false;
     await openSite(tester);
     expect(itSubmit, findsNothing);
-    expect(find.text('Get the newest build first.'), findsNothing);
+    expect(find.text('Join Early Access.'), findsNothing);
   });
 
   Future<void> nextPoll(WidgetTester tester) async {
@@ -251,7 +254,6 @@ void main() {
   testWidgets('rolling testers: full list keeps the form open and explains the rotation', (tester) async {
     client.cap = const InternalTestingCapacity(capacity: 100, available: 0, expiryDays: 30, rotating: true);
     await openIt(tester);
-    expect(find.textContaining('new testers replace the oldest ones'), findsOneWidget);
     expect(find.text('All spots are taken'), findsNothing);
     expect(tester.widget<TextField>(itField).enabled, isTrue);
     await tester.enterText(itField, 'late@gmail.com');
@@ -265,7 +267,8 @@ void main() {
   testWidgets('rolling testers in Arabic', (tester) async {
     client.cap = const InternalTestingCapacity(capacity: 100, available: 0, expiryDays: 30, rotating: true);
     await openIt(tester, arabic: true);
-    expect(find.textContaining('أقدم المجرّبين'), findsOneWidget);
+    expect(tester.widget<TextField>(itField).enabled, isTrue);
+    expect(find.text('الأماكن خلصت'), findsNothing);
   });
 
   testWidgets('mobile layout has no overflow', (tester) async {

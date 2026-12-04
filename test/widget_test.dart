@@ -9,6 +9,8 @@ import 'package:afreetcarplayshowcase/site/brand.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:afreetcarplayshowcase/main.dart' show showClosedTesting;
+
 import 'support.dart';
 
 class FakeClient implements EarlyAccessClient {
@@ -44,6 +46,7 @@ void main() {
   late List<(String, Map<String, Object?>)> events;
   late List<String> opened;
   setUp(() {
+    showClosedTesting = true; // the form is hidden on the live page; its behaviour is still tested
     earlyAccessClient = client = FakeClient(EarlyAccessOutcome.invited);
     events = [];
     analyticsSink = (e, p) => events.add((e, p));

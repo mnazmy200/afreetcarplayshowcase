@@ -85,8 +85,13 @@ class _ShowcaseAppState extends State<ShowcaseApp> {
   }
 }
 
+/// Closed Testing (Early Access) sign-up form on the page. Hidden: "Get AFREET DRIVE" buttons go to the
+/// Internal Testing form instead. Only the page changes; the Closed Testing backend keeps running.
+bool showClosedTesting = false;
+
 /// Sections in page order; ids are the in-page anchors used by navigation.
-const _sections = ['top', 'cars', 'phones', 'vision', 'features', 'demo', 'intel', 'safety', 'compare', 'pricing', 'get', 'internal', 'faq', 'final', 'footer'];
+List<String> get _sections => ['top', 'cars', 'phones', 'vision', 'features', 'demo', 'intel', 'safety', 'compare', 'pricing',
+      if (showClosedTesting) 'get', 'internal', 'faq', 'final', 'footer'];
 
 class ShowcasePage extends StatefulWidget {
   const ShowcasePage({super.key});
@@ -128,6 +133,7 @@ class _ShowcasePageState extends State<ShowcasePage> {
   /// Scrolls to a section. Sections are built lazily, so jump towards an unbuilt one first.
   Future<void> _go(String id) async {
     if (!_scroll.hasClients) return;
+    if (id == 'get' && !showClosedTesting) id = 'internal';
     final target = _sections.indexOf(id);
     final animate = !reduceMotion(context);
     for (var i = 0; i < 40; i++) {
@@ -180,7 +186,7 @@ class _ShowcasePageState extends State<ShowcasePage> {
       _section('safety', const SafetySection()),
       _section('compare', const CompareSection()),
       _section('pricing', const PricingSection()),
-      _section('get', const GetSection()),
+      if (showClosedTesting) _section('get', const GetSection()),
       _section('internal', const InternalTestingSection()),
       _section('faq', const FaqSection()),
       _section('final', const FinalCta()),

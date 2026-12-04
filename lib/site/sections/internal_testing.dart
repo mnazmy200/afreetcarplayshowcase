@@ -1,4 +1,5 @@
-// "Internal Testing": a separate sign-up next to Early Access (Closed Testing), with live capacity.
+// "Get AFREET DRIVE" via Internal Testing: the page's sign-up form. Same copy and design as the Early Access
+// (Closed Testing) section, which is hidden (see showClosedTesting in main.dart).
 // Backend: lib/internal_testing/ -> request-internal-testing (Supabase) -> GitHub Actions worker.
 // The customer still has to accept the Google Play opt-in invitation before installing.
 import 'dart:async';
@@ -11,6 +12,7 @@ import '../../internal_testing/internal_testing_client.dart';
 import '../analytics.dart';
 import '../brand.dart';
 import '../i18n.dart';
+import '../nav.dart';
 import '../widgets.dart';
 
 class InternalTestingSection extends StatefulWidget {
@@ -110,32 +112,35 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
     if (!internalTestingClient.configured) return const SizedBox.shrink();
     final s = S.of(context);
     final w = MediaQuery.sizeOf(context).width;
-    final cap = _cap;
-    final full = cap != null && cap.closed;
-    final rotatingFull = cap != null && cap.available <= 0 && cap.rotating;
+    final wide = w >= 960;
+    final full = _cap != null && _cap!.closed; // only when the list is full AND rotation is off
 
-    final slots = cap == null
-        ? const SizedBox.shrink()
-        : Column(key: const ValueKey('it-capacity'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              full
-                  ? s['it_full_short']
-                  : rotatingFull
-                      ? s['it_rotating']
-                      : s['it_slots'].replaceAll('{n}', '${cap.available}').replaceAll('{max}', '${cap.capacity}'),
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: full ? Brand.amber : Brand.neon),
+    // Same copy and layout as the Early Access (Closed Testing) section, which is hidden on the page.
+    final copy = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Kicker(s['ea_kicker']),
+      const SizedBox(height: 16),
+      Text(s['ea_title'], style: TextStyle(fontSize: w < 640 ? 32 : 46, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -1.2, color: Brand.text)),
+      const SizedBox(height: 14),
+      Text(s['ea_sub'], style: const TextStyle(fontSize: 16.5, height: 1.6, color: Brand.text2)),
+      const SizedBox(height: 28),
+      Text(s['ea_steps'], style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: Brand.text3)),
+      const SizedBox(height: 14),
+      for (final (i, k) in ['ea_s1', 'ea_s2', 'ea_s3'].indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: Brand.neon.withValues(alpha: 0.12), border: Border.all(color: Brand.neon.withValues(alpha: 0.5))),
+              child: Text('${i + 1}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Brand.neon)),
             ),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: cap.capacity == 0 ? 1 : (cap.capacity - cap.available) / cap.capacity,
-                minHeight: 6,
-                color: full ? Brand.amber : Brand.neon,
-                backgroundColor: Brand.stroke,
-              ),
-            ),
-          ]);
+            const SizedBox(width: 12),
+            Expanded(child: Text(s[k], style: const TextStyle(fontSize: 15, height: 1.45, color: Brand.text))),
+          ]),
+        ),
+    ]);
 
     OutlineInputBorder b(Color c, [double width = 1]) => OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: c, width: width));
     final field = TextField(
@@ -162,8 +167,8 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
       },
       onSubmitted: (_) => _submit(),
       decoration: InputDecoration(
-        labelText: s['it_label'],
-        helperText: s['it_hint'],
+        labelText: s['ea_label'],
+        helperText: s['ea_hint'],
         helperMaxLines: 2,
         errorText: _invalid ? s['ea_invalid'] : null,
         prefixIcon: const Icon(Icons.alternate_email_rounded, color: Brand.text3),
@@ -181,42 +186,59 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
       ),
     );
 
-    final copy = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Kicker(s['it_kicker']),
-      const SizedBox(height: 14),
-      Text(s['it_title'], style: TextStyle(fontSize: w < 640 ? 26 : 34, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: Brand.text)),
-      const SizedBox(height: 12),
-      Text(s['it_sub'].replaceAll('{days}', '${cap?.expiryDays ?? 30}'), style: const TextStyle(fontSize: 15.5, height: 1.6, color: Brand.text2)),
-      const SizedBox(height: 14),
-      Text(s['it_optin_note'], style: const TextStyle(fontSize: 13.5, height: 1.5, color: Brand.text3)),
-    ]);
-
     final form = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      slots,
-      if (cap != null) const SizedBox(height: 18),
       field,
-      const SizedBox(height: 14),
-      PrimaryButton(
-        key: const ValueKey('it-submit'),
-        label: full ? s['it_full_short'] : (_busy ? s['it_loading'] : s['it_btn']),
-        icon: _busy ? Icons.hourglass_top_rounded : Icons.science_rounded,
-        expand: true,
-        onTap: full ? () {} : _submit,
+      const SizedBox(height: 16),
+      Semantics(
+        enabled: !_busy && !full,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 200),
+          opacity: _busy ? 0.75 : 1,
+          child: PrimaryButton(
+            key: const ValueKey('it-submit'),
+            label: full ? s['it_full_short'] : (_busy ? s['ea_loading'] : s['ea_btn']),
+            icon: _busy ? Icons.hourglass_top_rounded : Icons.arrow_forward_rounded,
+            expand: true,
+            onTap: full ? () {} : _submit,
+          ),
+        ),
       ),
-      if (_outcome != null) Padding(padding: const EdgeInsets.only(top: 14), child: _ItResult(outcome: _outcome!)),
+      if (_busy) ...[
+        const SizedBox(height: 12),
+        ClipRRect(borderRadius: BorderRadius.circular(99), child: const LinearProgressIndicator(minHeight: 3, color: Brand.neon, backgroundColor: Brand.stroke)),
+      ],
+      AnimatedSize(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        child: _outcome == null ? const SizedBox(width: double.infinity) : Padding(padding: const EdgeInsets.only(top: 16), child: _ItResult(outcome: _outcome!)),
+      ),
+      const SizedBox(height: 16),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.lock_outline_rounded, size: 15, color: Brand.text3)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(s['ea_privacy'], style: const TextStyle(fontSize: 12.5, height: 1.5, color: Brand.text3))),
+      ]),
+      const SizedBox(height: 18),
+      Wrap(spacing: 10, runSpacing: 10, children: [
+        GhostButton(label: s['ea_whatsapp'], icon: Icons.chat_rounded, compact: true, onTap: () => openWhatsApp(context, 'internal')),
+      ]),
     ]);
 
     return Section(
-      child: Reveal(
-        child: Glass(
-          radius: 28,
-          border: Brand.strokeHi,
-          padding: EdgeInsets.all(w < 640 ? 22 : 40),
-          child: w >= 960
-              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: copy), const SizedBox(width: 48), Expanded(child: form)])
-              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [copy, const SizedBox(height: 20), form]),
+      child: Stack(clipBehavior: Clip.none, children: [
+        const PositionedDirectional(start: -120, top: -80, child: Glow(size: 520, opacity: 0.12)),
+        Reveal(
+          child: Glass(
+            radius: 34,
+            glow: Brand.neon,
+            border: Brand.neon.withValues(alpha: 0.25),
+            padding: EdgeInsets.all(w < 640 ? 22 : 48),
+            child: wide
+                ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: copy), const SizedBox(width: 56), Expanded(child: form)])
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [copy, const SizedBox(height: 22), form]),
+          ),
         ),
-      ),
+      ]),
     );
   }
 }
@@ -245,12 +267,17 @@ class _ItResult extends StatelessWidget {
       liveRegion: true,
       child: Container(
         key: ValueKey('it-result-${outcome.name}'),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: c.withValues(alpha: 0.08), border: Border.all(color: c.withValues(alpha: 0.4))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(outcome == InternalTestingOutcome.invitationSent ? Icons.mark_email_read_rounded : (ok ? Icons.schedule_send_rounded : Icons.error_outline_rounded), color: c, size: 22),
           const SizedBox(width: 12),
-          Expanded(child: Text(s[key], style: const TextStyle(fontSize: 14.5, height: 1.45, fontWeight: FontWeight.w600, color: Brand.text))),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s[key], style: const TextStyle(fontSize: 15, height: 1.45, fontWeight: FontWeight.w600, color: Brand.text)),
+              if (ok) ...[const SizedBox(height: 6), Text(s['ea_spam'], style: const TextStyle(fontSize: 13, color: Brand.text2))],
+            ]),
+          ),
         ]),
       ),
     );

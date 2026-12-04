@@ -1,5 +1,6 @@
 // Pricing: free trial + EGP plans, Lifetime best value, per-plan WhatsApp purchase with analytics,
 // "Unlock Premium" CTAs, no online-payment UI, Arabic, mobile.
+import 'package:afreetcarplayshowcase/internal_testing/internal_testing_client.dart';
 import 'package:afreetcarplayshowcase/open_url.dart';
 import 'package:afreetcarplayshowcase/site/analytics.dart';
 import 'package:afreetcarplayshowcase/site/brand.dart';
@@ -8,6 +9,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
+
+class _ItClient implements InternalTestingClient {
+  @override
+  bool get configured => true;
+  @override
+  String? get lastTicket => null;
+  @override
+  Future<InternalTestingCapacity?> capacity() async => const InternalTestingCapacity(capacity: 100, available: 50, expiryDays: 30);
+  @override
+  Future<InternalTestingOutcome> submit({required String email, required String locale}) async => InternalTestingOutcome.queued;
+  @override
+  Future<bool> invitationSent(String ticket) async => false;
+}
 
 Finder inPlan(String plan, Finder f) => find.descendant(of: find.byKey(ValueKey('plan-$plan')), matching: f);
 
@@ -20,6 +34,7 @@ void main() {
   late List<String> opened;
   late List<(String, Map<String, Object?>)> events;
   setUp(() {
+    internalTestingClient = _ItClient();
     opened = [];
     openExternalUrl = opened.add;
     events = [];
@@ -66,12 +81,12 @@ void main() {
     expect(opened, List.filled(3, whatsappUrl('en')));
   });
 
-  testWidgets('free-trial CTA goes to the Get section, not to a payment', (tester) async {
+  testWidgets('free-trial CTA goes to the Internal Testing form, not to a payment', (tester) async {
     await openPricing(tester);
     await tester.tap(find.byKey(const ValueKey('pricing-trial-cta')));
     await frames(tester, 40);
     expect(opened, isEmpty);
-    expect(tester.getRect(find.byKey(const ValueKey('ea-submit'))).top, inInclusiveRange(0, 1000), reason: 'scrolled to the form');
+    expect(tester.getRect(find.byKey(const ValueKey('it-submit'))).top, inInclusiveRange(0, 1000), reason: 'scrolled to the form');
     expect(events.any((e) => e.$1 == 'hero_cta_click' && e.$2['location'] == 'pricing_trial'), isTrue);
   });
 
@@ -84,12 +99,12 @@ void main() {
     expect(tester.getRect(find.text('Try everything. Then keep it.')).top, inInclusiveRange(0, 1000));
   });
 
-  testWidgets('hero "Get AFREET DRIVE" scrolls to the Early Access form', (tester) async {
+  testWidgets('hero "Get AFREET DRIVE" scrolls to the Internal Testing form', (tester) async {
     await openSite(tester);
     await tester.tap(find.byKey(const ValueKey('hero-get')));
     await frames(tester, 40);
     expect(events.any((e) => e.$1 == 'hero_cta_click' && e.$2['location'] == 'hero'), isTrue);
-    expect(tester.getRect(find.byKey(const ValueKey('ea-submit'))).top, inInclusiveRange(0, 1000));
+    expect(tester.getRect(find.byKey(const ValueKey('it-submit'))).top, inInclusiveRange(0, 1000));
   });
 
   testWidgets('no online-payment UI or wording anywhere on the page', (tester) async {
