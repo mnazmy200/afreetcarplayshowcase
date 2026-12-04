@@ -16,13 +16,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AutomationError, type TesterList } from "./run.ts";
-import { extractEmails, norm } from "./plan.ts";
+import { norm } from "./plan.ts";
 
 export const SEL = {
   editListButton: /edit/i,                                  // pencil button on the email list's row
   dialog: '[role="dialog"], mat-dialog-container, material-dialog',
   addInput: /add email address|email addresses|add email/i, // textbox inside the list editor
-  removeButton: /remove|delete/i,                           // "x" next to one address
   saveButton: /^\s*save( changes)?\s*$/i,
   cancelButton: /^\s*(cancel|close)\s*$/i,
   authWallText: /verify it.s you|2-step verification|confirm it.s you|unusual activity|sign in to continue|choose an account|couldn.t sign you in/i,
@@ -123,11 +122,28 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
     return page.locator(SEL.dialog).last();
   }
 
+  // Testers are the entries that have their own "Remove email address <address>" button (one per grid row).
+  // Help text in the dialog also contains example addresses, so the dialog text as a whole is NOT the list.
+  const REMOVE_PREFIX = "remove email address ";
+  async function snapshotEditor(dialog: ReturnType<typeof page.locator>) {
+    return dialog.evaluate((root, prefix) => {
+      const re = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+      const fromButtons = [...root.querySelectorAll("button")]
+        .map((b) => (b.getAttribute("aria-label") || "").trim().toLowerCase())
+        .filter((l) => l.startsWith(prefix)).map((l) => l.slice(prefix.length).trim());
+      const fromRows = [...root.querySelectorAll('[role="grid"] [role="row"]')]
+        .flatMap((r) => ((r as HTMLElement).innerText.match(re) || []).map((e) => e.toLowerCase()));
+      return { fromButtons, fromRows };
+    }, REMOVE_PREFIX);
+  }
+
   async function readEditor(dialog: ReturnType<typeof page.locator>): Promise<string[]> {
-    // the list may be virtualized: scroll every scrollable element to the bottom until no new address appears
-    let seen = new Set<string>();
+    // the grid may be virtualized: scroll every scrollable element to the bottom until no new entry appears
+    const buttons = new Set<string>(), rows = new Set<string>();
     for (let i = 0; i < 30; i++) {
-      for (const e of extractEmails(await dialog.innerText())) seen.add(e);
+      const s = await snapshotEditor(dialog);
+      s.fromButtons.forEach((e) => buttons.add(norm(e)));
+      s.fromRows.forEach((e) => rows.add(norm(e)));
       const moved = await dialog.evaluate((root) => {
         let any = false;
         for (const el of [root, ...root.querySelectorAll("*")] as HTMLElement[]) {
@@ -141,9 +157,12 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
       if (!moved) break;
       await page.waitForTimeout(300);
     }
-    for (const e of extractEmails(await dialog.innerText())) seen.add(e);
-    seen = new Set([...seen].map(norm));
-    return [...seen].sort();
+    const a = [...buttons].sort(), b = [...rows].sort();
+    // both views of the list must agree exactly; otherwise the page is not what this code expects
+    if (a.length !== b.length || a.some((e, i) => e !== b[i])) {
+      await fail("ui_changed", `list editor: ${a.length} remove buttons vs ${b.length} grid rows`);
+    }
+    return a;
   }
 
   async function closeEditor(dialog: ReturnType<typeof page.locator>) {
@@ -167,15 +186,13 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
     async apply(add, remove) {
       const dialog = await openEditor();
       for (const email of remove) {
-        const item = dialog.locator("li, tr, [role='row'], [role='listitem'], [role='option'], mat-chip, mat-chip-row, div")
-          .filter({ hasText: new RegExp(`^\\s*${email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i") })
-          .last();
-        const button = item.getByRole("button", { name: SEL.removeButton }).first();
-        const fallback = item.locator("xpath=..").getByRole("button", { name: SEL.removeButton }).first();
+        // exact accessible name only: can never match "Delete email list" or any other button
+        const button = dialog.getByRole("button", { name: `Remove email address ${email}`, exact: true });
+        if ((await button.count()) !== 1) await fail("ui_changed", "remove button for an address not found exactly once in the list editor");
         try {
-          if (await button.count()) await button.click(); else await fallback.click();
+          await button.click();
         } catch {
-          await fail("ui_changed", "remove button for an address not found in the list editor");
+          await fail("ui_changed", "remove button for an address could not be clicked");
         }
       }
       if (add.length) {
