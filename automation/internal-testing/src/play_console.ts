@@ -22,8 +22,11 @@ export const SEL = {
   editListButton: /edit/i,                                  // pencil button on the email list's row
   dialog: '[role="dialog"], mat-dialog-container, material-dialog',
   addInput: /add email address|email addresses|add email/i, // textbox inside the list editor
-  saveButton: /^\s*save( changes)?\s*$/i,
+  saveButton: /^\s*save changes\s*$/i,                      // in the list editor
   cancelButton: /^\s*(cancel|close)\s*$/i,
+  editorHeading: /^\s*edit email list\s*$/i,
+  confirmHeading: /^\s*save changes to email list\?\s*$/i,   // second dialog that appears after "Save changes"
+  confirmSave: /^\s*save\s*$/i,                             // its confirm button (the other is "Cancel")
   authWallText: /verify it.s you|2-step verification|confirm it.s you|unusual activity|sign in to continue|choose an account|couldn.t sign you in/i,
 } as const;
 
@@ -119,7 +122,8 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
     } catch {
       await fail("ui_changed", "could not open the email list editor");
     }
-    return page.locator(SEL.dialog).last();
+    // pinned to its heading: "the last dialog" would switch to the save confirmation once that opens
+    return page.locator(SEL.dialog).filter({ has: page.getByRole("heading", { name: SEL.editorHeading }) }).last();
   }
 
   // Testers are the entries that have their own "Remove email address <address>" button (one per grid row).
@@ -206,11 +210,29 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
           await fail("ui_changed", "address input not found in the list editor");
         }
       }
-      const save = dialog.getByRole("button", { name: SEL.saveButton }).first();
+      const save = dialog.getByRole("button", { name: SEL.saveButton });
+      if ((await save.count()) !== 1) await fail("ui_changed", "Save changes button not found exactly once in the list editor");
       try {
-        await save.waitFor({ state: "visible" });
         await save.click();
-        await dialog.waitFor({ state: "hidden", timeout: 30_000 });
+      } catch {
+        await checkAuth();
+        await fail("ui_changed", "Save changes could not be clicked");
+      }
+      // Play Console then asks "Save changes to email list?" (Cancel / Save)
+      const confirmHeading = page.getByRole("heading", { name: SEL.confirmHeading });
+      const confirm = page.locator(SEL.dialog).filter({ has: confirmHeading }).last();
+      try {
+        await confirm.waitFor({ state: "visible", timeout: 15_000 });
+      } catch {
+        await checkAuth();
+        await fail("ui_changed", "the save confirmation dialog did not appear");
+      }
+      const ok = confirm.getByRole("button", { name: SEL.confirmSave });
+      if ((await ok.count()) !== 1) await fail("ui_changed", "Save button not found exactly once in the save confirmation");
+      try {
+        await ok.click();
+        await confirmHeading.first().waitFor({ state: "hidden", timeout: 30_000 });
+        await page.getByRole("heading", { name: SEL.editorHeading }).first().waitFor({ state: "hidden", timeout: 30_000 });
       } catch {
         await checkAuth();
         await fail("ui_changed", "saving the email list did not complete");
