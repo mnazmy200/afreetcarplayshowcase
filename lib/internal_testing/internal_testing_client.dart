@@ -14,7 +14,11 @@ import 'package:http/http.dart' as http;
 import '../early_access/early_access_client.dart' show isValidEmail, normalizeEmail;
 import '../early_access/turnstile.dart';
 
-enum InternalTestingOutcome { queued, alreadyRegistered, full, invalidEmail, captchaFailed, rateLimited, unavailable, error }
+/// queued           saved, and the worker was started right away
+/// queuedScheduled  saved; the immediate start was unavailable, so the 30-minute schedule picks it up
+/// invitationSent   the worker verified the address on the Play list AND sent the invitation email
+///                  (only ever reported from the status check, never from the sign-up itself)
+enum InternalTestingOutcome { queued, queuedScheduled, invitationSent, alreadyRegistered, full, invalidEmail, captchaFailed, rateLimited, unavailable, error }
 
 class InternalTestingCapacity {
   final int capacity, available, expiryDays;
@@ -26,6 +30,12 @@ abstract class InternalTestingClient {
   bool get configured;
   Future<InternalTestingCapacity?> capacity();
   Future<InternalTestingOutcome> submit({required String email, required String locale});
+
+  /// Status ticket of the last successful sign-up (null if none): lets this page follow that request.
+  String? get lastTicket;
+
+  /// True only once the worker has verified the address on the Play list and sent the invitation email.
+  Future<bool> invitationSent(String ticket);
 }
 
 class HttpInternalTestingClient implements InternalTestingClient {
@@ -50,6 +60,22 @@ class HttpInternalTestingClient implements InternalTestingClient {
   bool get configured => endpoint != null && siteKey.isNotEmpty;
 
   @override
+  String? lastTicket;
+
+  @override
+  Future<bool> invitationSent(String ticket) async {
+    final url = endpoint;
+    if (url == null) return false;
+    try {
+      final res = await _http.get(url.replace(queryParameters: {...url.queryParameters, 'ticket': ticket})).timeout(const Duration(seconds: 15));
+      final j = jsonDecode(res.body);
+      return res.statusCode == 200 && j is Map && j['ok'] == true && j['state'] == 'invitation_sent';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<InternalTestingCapacity?> capacity() async {
     final url = endpoint;
     if (url == null) return null;
@@ -70,6 +96,7 @@ class HttpInternalTestingClient implements InternalTestingClient {
   @override
   Future<InternalTestingOutcome> submit({required String email, required String locale}) async {
     final url = endpoint;
+    lastTicket = null;
     if (url == null || siteKey.isEmpty) return InternalTestingOutcome.unavailable;
     if (!isValidEmail(email)) return InternalTestingOutcome.invalidEmail;
     final String token;
@@ -82,12 +109,15 @@ class HttpInternalTestingClient implements InternalTestingClient {
       final res = await _http
           .post(url, headers: const {'Content-Type': 'application/json'}, body: jsonEncode({'email': normalizeEmail(email), 'locale': locale, 'captchaToken': token}))
           .timeout(const Duration(seconds: 25));
-      String? code;
+      String? code, processing;
       try {
         final j = jsonDecode(res.body);
         if (j is Map && j['code'] is String) code = j['code'] as String;
+        if (j is Map && j['processing'] is String) processing = j['processing'] as String;
+        if (j is Map && j['ticket'] is String && code == 'queued' && res.statusCode == 200) lastTicket = j['ticket'] as String;
       } catch (_) {}
       return switch (code) {
+        'queued' when res.statusCode == 200 && processing == 'scheduled' => InternalTestingOutcome.queuedScheduled,
         'queued' when res.statusCode == 200 => InternalTestingOutcome.queued,
         'already_registered' when res.statusCode == 200 => InternalTestingOutcome.alreadyRegistered,
         'full' => InternalTestingOutcome.full,

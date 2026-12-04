@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:afreetcarplayshowcase/early_access/early_access_client.dart';
 import 'package:afreetcarplayshowcase/internal_testing/internal_testing_client.dart';
 import 'package:afreetcarplayshowcase/site/analytics.dart';
+import 'package:afreetcarplayshowcase/site/sections/internal_testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,11 +22,28 @@ class FakeItClient implements InternalTestingClient {
   @override
   Future<InternalTestingCapacity?> capacity() async => cap;
 
+  /// Ticket the next accepted sign-up returns (null = server gave none).
+  String? ticket = 'req-1.sig';
+  /// Answers of the status check, in order (the last one repeats).
+  List<bool> sentAnswers = [false];
+  final statusCalls = <String>[];
+
+  @override
+  String? lastTicket;
+
   @override
   Future<InternalTestingOutcome> submit({required String email, required String locale}) async {
     calls.add((email, locale));
+    lastTicket = null;
     if (gate != null) await gate!.future;
+    if (outcome == InternalTestingOutcome.queued || outcome == InternalTestingOutcome.queuedScheduled) lastTicket = ticket;
     return outcome;
+  }
+
+  @override
+  Future<bool> invitationSent(String ticket) async {
+    statusCalls.add(ticket);
+    return sentAnswers[(statusCalls.length - 1).clamp(0, sentAnswers.length - 1)];
   }
 }
 
@@ -130,6 +148,104 @@ void main() {
     await openSite(tester);
     expect(itSubmit, findsNothing);
     expect(find.text('Get the newest build first.'), findsNothing);
+  });
+
+  Future<void> nextPoll(WidgetTester tester) async {
+    await tester.pump(InternalTestingSection.pollEvery);
+    await tester.pump();
+  }
+
+  testWidgets('immediate processing: says processing started, never "sent" until the worker confirms', (tester) async {
+    await openIt(tester);
+    client.sentAnswers = [false, false, true];
+    await tester.enterText(itField, 'now@gmail.com');
+    await tester.tap(itSubmit);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('it-result-queued')), findsOneWidget);
+    expect(find.textContaining('started adding you'), findsOneWidget);
+    expect(find.textContaining('has been sent'), findsNothing);
+    await nextPoll(tester);
+    await nextPoll(tester);
+    expect(find.byKey(const ValueKey('it-result-queued')), findsOneWidget, reason: 'still not confirmed');
+    await nextPoll(tester);
+    expect(find.byKey(const ValueKey('it-result-invitationSent')), findsOneWidget);
+    expect(find.textContaining('Your invitation email has been sent'), findsOneWidget);
+    expect(client.statusCalls, ['req-1.sig', 'req-1.sig', 'req-1.sig']);
+    await nextPoll(tester);
+    expect(client.statusCalls.length, 3, reason: 'polling stops once sent');
+    expect(events, contains('internal_testing_invitation_sent'));
+  });
+
+  testWidgets('immediate processing unavailable: explains the scheduled fallback', (tester) async {
+    await openIt(tester);
+    client.outcome = InternalTestingOutcome.queuedScheduled;
+    await tester.enterText(itField, 'later@gmail.com');
+    await tester.tap(itSubmit);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('it-result-queuedScheduled')), findsOneWidget);
+    expect(find.textContaining('within about 30 minutes'), findsOneWidget);
+    client.sentAnswers = [true];
+    await nextPoll(tester);
+    expect(find.byKey(const ValueKey('it-result-invitationSent')), findsOneWidget, reason: 'the scheduled run is followed too');
+  });
+
+  testWidgets('polling gives up after maxPolls and never claims success', (tester) async {
+    await openIt(tester);
+    await tester.enterText(itField, 'slow@gmail.com');
+    await tester.tap(itSubmit);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < InternalTestingSection.maxPolls + 3; i++) {
+      await nextPoll(tester);
+    }
+    expect(client.statusCalls.length, InternalTestingSection.maxPolls);
+    expect(find.byKey(const ValueKey('it-result-queued')), findsOneWidget);
+  });
+
+  testWidgets('no polling for duplicates, rejections or a sign-up without a ticket', (tester) async {
+    await openIt(tester);
+    for (final o in [InternalTestingOutcome.alreadyRegistered, InternalTestingOutcome.rateLimited, InternalTestingOutcome.error]) {
+      client.outcome = o;
+      await tester.enterText(itField, 'x${o.index}@gmail.com');
+      await tester.tap(itSubmit);
+      await tester.pumpAndSettle();
+      await nextPoll(tester);
+    }
+    client.outcome = InternalTestingOutcome.queued;
+    client.ticket = null;
+    await tester.enterText(itField, 'noticket@gmail.com');
+    await tester.tap(itSubmit);
+    await tester.pumpAndSettle();
+    await nextPoll(tester);
+    expect(client.statusCalls, isEmpty);
+  });
+
+  testWidgets('editing the email stops following the previous request', (tester) async {
+    await openIt(tester);
+    await tester.enterText(itField, 'first@gmail.com');
+    await tester.tap(itSubmit);
+    await tester.pumpAndSettle();
+    await tester.enterText(itField, 'second@gmail.com');
+    await tester.pump();
+    client.sentAnswers = [true];
+    await nextPoll(tester);
+    expect(client.statusCalls, isEmpty);
+    expect(find.byKey(const ValueKey('it-result-invitationSent')), findsNothing);
+  });
+
+  testWidgets('Arabic: the three messages', (tester) async {
+    await openIt(tester, arabic: true);
+    await tester.enterText(itField, 'arabi@gmail.com');
+    await tester.tap(itSubmit);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('بدأنا نضيفك'), findsOneWidget);
+    client.sentAnswers = [true];
+    await nextPoll(tester);
+    expect(find.textContaining('إيميل الدعوة اتبعت'), findsOneWidget);
+    client.outcome = InternalTestingOutcome.queuedScheduled;
+    await tester.enterText(itField, 'arabi2@gmail.com');
+    await tester.tap(itSubmit);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('نص ساعة'), findsOneWidget);
   });
 
   testWidgets('mobile layout has no overflow', (tester) async {

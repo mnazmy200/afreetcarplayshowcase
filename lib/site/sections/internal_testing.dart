@@ -1,6 +1,8 @@
 // "Internal Testing": a separate sign-up next to Early Access (Closed Testing), with live capacity.
 // Backend: lib/internal_testing/ -> request-internal-testing (Supabase) -> GitHub Actions worker.
 // The customer still has to accept the Google Play opt-in invitation before installing.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,6 +16,11 @@ import '../widgets.dart';
 class InternalTestingSection extends StatefulWidget {
   const InternalTestingSection({super.key});
 
+  /// How often, and for how long, the page asks whether the invitation email has been sent
+  /// (90 x 20 s = 30 minutes, i.e. also covers the scheduled fallback).
+  static Duration pollEvery = const Duration(seconds: 20);
+  static int maxPolls = 90;
+
   @override
   State<InternalTestingSection> createState() => _InternalTestingSectionState();
 }
@@ -24,6 +31,7 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
   bool _invalid = false;
   InternalTestingOutcome? _outcome;
   InternalTestingCapacity? _cap;
+  Timer? _poll;
 
   @override
   void initState() {
@@ -35,6 +43,7 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
 
   @override
   void dispose() {
+    _poll?.cancel();
     _email.dispose();
     super.dispose();
   }
@@ -49,6 +58,7 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
       return;
     }
     final lang = S.of(context).lang;
+    _stopPolling();
     setState(() {
       _busy = true;
       _invalid = false;
@@ -57,7 +67,8 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
     track('internal_testing_submit');
     final r = await internalTestingClient.submit(email: _email.text, locale: lang);
     track('internal_testing_result', {'outcome': r.name});
-    final cap = r == InternalTestingOutcome.queued || r == InternalTestingOutcome.full ? await internalTestingClient.capacity() : _cap;
+    final accepted = r == InternalTestingOutcome.queued || r == InternalTestingOutcome.queuedScheduled;
+    final cap = accepted || r == InternalTestingOutcome.full ? await internalTestingClient.capacity() : _cap;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -68,6 +79,30 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
         _outcome = r;
       }
     });
+    final ticket = internalTestingClient.lastTicket;
+    if (accepted && ticket != null) _startPolling(ticket);
+  }
+
+  /// Follows the request until the worker reports the invitation email as sent. Never assumes it.
+  void _startPolling(String ticket) {
+    var n = 0;
+    var inFlight = false;
+    _poll = Timer.periodic(InternalTestingSection.pollEvery, (t) async {
+      if (inFlight) return;
+      if (++n > InternalTestingSection.maxPolls) return t.cancel();
+      inFlight = true;
+      final sent = await internalTestingClient.invitationSent(ticket);
+      inFlight = false;
+      if (!mounted || !t.isActive || !sent) return;
+      t.cancel();
+      track('internal_testing_invitation_sent');
+      setState(() => _outcome = InternalTestingOutcome.invitationSent);
+    });
+  }
+
+  void _stopPolling() {
+    _poll?.cancel();
+    _poll = null;
   }
 
   @override
@@ -113,6 +148,7 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
       cursorColor: Brand.neon,
       onChanged: (_) {
         if (_invalid || _outcome != null) {
+          _stopPolling();
           setState(() {
             _invalid = false;
             _outcome = null;
@@ -189,6 +225,8 @@ class _ItResult extends StatelessWidget {
     final s = S.of(context);
     final (ok, key) = switch (outcome) {
       InternalTestingOutcome.queued => (true, 'it_queued'),
+      InternalTestingOutcome.queuedScheduled => (true, 'it_queued_scheduled'),
+      InternalTestingOutcome.invitationSent => (true, 'it_sent'),
       InternalTestingOutcome.alreadyRegistered => (true, 'it_duplicate'),
       InternalTestingOutcome.full => (false, 'it_full'),
       InternalTestingOutcome.captchaFailed => (false, 'ea_captcha'),
@@ -205,7 +243,7 @@ class _ItResult extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: c.withValues(alpha: 0.08), border: Border.all(color: c.withValues(alpha: 0.4))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(ok ? Icons.schedule_send_rounded : Icons.error_outline_rounded, color: c, size: 22),
+          Icon(outcome == InternalTestingOutcome.invitationSent ? Icons.mark_email_read_rounded : (ok ? Icons.schedule_send_rounded : Icons.error_outline_rounded), color: c, size: 22),
           const SizedBox(width: 12),
           Expanded(child: Text(s[key], style: const TextStyle(fontSize: 14.5, height: 1.45, fontWeight: FontWeight.w600, color: Brand.text))),
         ]),

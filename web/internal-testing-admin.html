@@ -223,7 +223,7 @@
   $('search').onclick = function () { loadRows().catch(function (e) { msg(e.message, 'err'); }); };
   $('auditAll').onclick = function () { loadAudit(null).catch(function (e) { msg(e.message, 'err'); }); };
   $('runNow').onclick = async function () {
-    try { var r = await api({ action: 'run_now' }); msg(r.dispatch === 'sent' ? 'Sync started on GitHub Actions' : 'Dispatch ' + r.dispatch + ' (the schedule runs every 30 minutes)'); }
+    try { var r = await api({ action: 'run_now' }); msg(r.dispatch === 'sent' ? 'Sync started on GitHub Actions' : r.dispatch === 'throttled' ? 'A sync was started moments ago on GitHub Actions' : 'Dispatch ' + r.dispatch + ' (the schedule runs every 30 minutes)'); }
     catch (e) { msg(e.message, 'err'); }
   };
   $('vipAdd').onclick = async function () {
