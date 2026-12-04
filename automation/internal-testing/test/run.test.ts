@@ -2,21 +2,22 @@
 // concurrency (lock), retry handling, MFA/CAPTCHA stop, UI changes, dry run, log hygiene.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AutomationError, type Api, type RunReport, runOnce, type TesterList, type Work } from "../src/run.ts";
+import { AutomationError, type Api, type RemovalReport, type RunReport, runOnce, type TesterList, type Work } from "../src/run.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-type Calls = { finish: RunReport[]; abort: { code: string; message: string }[]; begin: number; preview: number; heartbeat: number };
+type Calls = { finish: RunReport[]; checkpoint: RemovalReport[]; abort: { code: string; message: string }[]; begin: number; preview: number; heartbeat: number; order: string[] };
 
 function fakeApi(work: Work): { api: Api; calls: Calls } {
-  const calls: Calls = { finish: [], abort: [], begin: 0, preview: 0, heartbeat: 0 };
+  const calls: Calls = { finish: [], checkpoint: [], abort: [], begin: 0, preview: 0, heartbeat: 0, order: [] };
   return {
     calls,
     api: {
       preview: async () => { calls.preview++; return work; },
       begin: async () => { calls.begin++; return work; },
       heartbeat: async () => { calls.heartbeat++; },
-      finish: async (_r, result) => { calls.finish.push(result); return { invited: result.added?.length ?? 0, emails: { sent: result.added?.length ?? 0, failed: 0 } }; },
+      checkpoint: async (_r, result) => { calls.order.push("checkpoint"); calls.checkpoint.push(result); },
+      finish: async (_r, result) => { calls.order.push("finish"); calls.finish.push(result); return { invited: result.added?.length ?? 0, emails: { sent: result.added?.length ?? 0, failed: 0 } }; },
       abort: async (_r, code, message) => { calls.abort.push({ code, message }); },
     },
   };
@@ -59,9 +60,10 @@ test("happy path: existing testers preserved, new tester verified, expired teste
   const out = await runOnce({ runId: "r", api, openList: pl.open, log });
   assert.equal(out.exitCode, 0);
   assert.deepEqual([...pl.state.saved].sort(), ["manual@company.com", "new@gmail.com", "vip@gmail.com"]);
-  assert.deepEqual(calls.finish[0], {
-    added: [id(1)], add_failed: [], deferred: [], removed: [id(2)], remove_failed: [], list_size: 3, unmanaged_count: 1,
-  });
+  // removals are verified and recorded first (checkpoint), additions afterwards (finish)
+  assert.deepEqual(calls.checkpoint[0], { removed: [id(2)], remove_failed: [], rotation_released: [] });
+  assert.deepEqual(calls.finish[0], { added: [id(1)], add_failed: [], deferred: [], list_size: 3, unmanaged_count: 1 });
+  assert.deepEqual(calls.order, ["checkpoint", "finish"]);
   assert.equal(pl.state.closed, 1, "browser always closed");
 });
 

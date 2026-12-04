@@ -22,7 +22,12 @@ enum InternalTestingOutcome { queued, queuedScheduled, invitationSent, alreadyRe
 
 class InternalTestingCapacity {
   final int capacity, available, expiryDays;
-  const InternalTestingCapacity({required this.capacity, required this.available, required this.expiryDays});
+  /// Rolling testers: when the list is full, new sign-ups replace the oldest testers instead of being refused.
+  final bool rotating;
+  const InternalTestingCapacity({required this.capacity, required this.available, required this.expiryDays, this.rotating = false});
+
+  /// No free spot AND no rotation: only then is the form closed.
+  bool get closed => available <= 0 && !rotating;
 }
 
 abstract class InternalTestingClient {
@@ -87,6 +92,7 @@ class HttpInternalTestingClient implements InternalTestingClient {
         capacity: (j['capacity'] as num).toInt(),
         available: (j['available'] as num).toInt(),
         expiryDays: (j['expiry_days'] as num? ?? 30).toInt(),
+        rotating: j['rotating'] == true,
       );
     } catch (_) {
       return null;

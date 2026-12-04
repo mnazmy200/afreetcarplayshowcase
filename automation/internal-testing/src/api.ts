@@ -1,5 +1,5 @@
 // Client for the internal-testing-worker Edge Function (bearer token; never logged).
-import type { Api, RunReport, Work } from "./run.ts";
+import type { Api, RemovalReport, RunReport, Work } from "./run.ts";
 
 export function httpApi(url: string, token: string, fetchImpl: typeof fetch = fetch): Api {
   async function call(body: Record<string, unknown>) {
@@ -19,6 +19,7 @@ export function httpApi(url: string, token: string, fetchImpl: typeof fetch = fe
     preview: (runId) => call({ action: "preview", run_id: runId }) as Promise<Work>,
     begin: (runId) => call({ action: "begin", run_id: runId }) as Promise<Work>,
     heartbeat: async (runId) => { await call({ action: "heartbeat", run_id: runId }); },
+    checkpoint: async (runId, result: RemovalReport) => { await call({ action: "checkpoint", run_id: runId, result }); },
     finish: (runId, result: RunReport) => call({ action: "finish", run_id: runId, result }),
     abort: async (runId, code, message) => { await call({ action: "abort", run_id: runId, code, message }); },
   };

@@ -111,13 +111,18 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
     final s = S.of(context);
     final w = MediaQuery.sizeOf(context).width;
     final cap = _cap;
-    final full = cap != null && cap.available <= 0;
+    final full = cap != null && cap.closed;
+    final rotatingFull = cap != null && cap.available <= 0 && cap.rotating;
 
     final slots = cap == null
         ? const SizedBox.shrink()
         : Column(key: const ValueKey('it-capacity'), crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-              full ? s['it_full_short'] : s['it_slots'].replaceAll('{n}', '${cap.available}').replaceAll('{max}', '${cap.capacity}'),
+              full
+                  ? s['it_full_short']
+                  : rotatingFull
+                      ? s['it_rotating']
+                      : s['it_slots'].replaceAll('{n}', '${cap.available}').replaceAll('{max}', '${cap.capacity}'),
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: full ? Brand.amber : Brand.neon),
             ),
             const SizedBox(height: 8),

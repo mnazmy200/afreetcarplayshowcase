@@ -248,6 +248,26 @@ void main() {
     expect(find.textContaining('نص ساعة'), findsOneWidget);
   });
 
+  testWidgets('rolling testers: full list keeps the form open and explains the rotation', (tester) async {
+    client.cap = const InternalTestingCapacity(capacity: 100, available: 0, expiryDays: 30, rotating: true);
+    await openIt(tester);
+    expect(find.textContaining('new testers replace the oldest ones'), findsOneWidget);
+    expect(find.text('All spots are taken'), findsNothing);
+    expect(tester.widget<TextField>(itField).enabled, isTrue);
+    await tester.enterText(itField, 'late@gmail.com');
+    await tester.tap(itSubmit);
+    await tester.pumpAndSettle();
+    expect(client.calls.single.$1, 'late@gmail.com');
+    expect(find.byKey(const ValueKey('it-result-queued')), findsOneWidget);
+    expect(find.textContaining('has been sent'), findsNothing, reason: 'never before the worker confirms');
+  });
+
+  testWidgets('rolling testers in Arabic', (tester) async {
+    client.cap = const InternalTestingCapacity(capacity: 100, available: 0, expiryDays: 30, rotating: true);
+    await openIt(tester, arabic: true);
+    expect(find.textContaining('أقدم المجرّبين'), findsOneWidget);
+  });
+
   testWidgets('mobile layout has no overflow', (tester) async {
     await openIt(tester, size: const Size(360, 800));
     expect(tester.takeException(), isNull);

@@ -1,6 +1,10 @@
-// One worker run: lock -> read list -> merge -> save -> re-read -> verify -> report. Everything external is
-// injected (server API, browser), so the whole flow is unit-tested without Google or Supabase.
-import { type Item, planList, redact, unmanagedCount, verifyList } from "./plan.ts";
+// One worker run, in two phases so a new tester is never added before room was verifiably made:
+//   lock -> read the real list -> decide which rotation picks are really needed
+//   phase 1: remove (expired, manual, rotation) -> re-read -> verify -> checkpoint (removals recorded)
+//   phase 2: add only into slots free on the RE-READ list -> re-read -> verify -> finish (emails)
+// Everything external is injected (server API, browser), so the whole flow is unit-tested without Google
+// or Supabase.
+import { chooseRotations, type Item, norm, type Plan, planList, redact, type RemovalItem, unmanagedCount, verifyList } from "./plan.ts";
 
 /** A stop that needs a person (sign-in, MFA, CAPTCHA) or a code fix (Play Console UI changed). */
 export class AutomationError extends Error {
@@ -12,18 +16,21 @@ export class AutomationError extends Error {
   }
 }
 
-export type Work = { locked: boolean; adds?: Item[]; removals?: Item[]; protected?: string[]; managed?: string[]; capacity?: number };
+export type Work = { locked: boolean; adds?: Item[]; removals?: RemovalItem[]; protected?: string[]; managed?: string[]; capacity?: number };
 export type RunReport = {
   list_size?: number; unmanaged_count?: number;
-  added?: string[]; deferred?: string[]; removed?: string[];
+  added?: string[]; deferred?: string[]; removed?: string[]; rotation_released?: string[];
   add_failed?: { id: string; code: string }[]; remove_failed?: { id: string; code: string }[];
 };
+export type RemovalReport = Pick<RunReport, "removed" | "remove_failed" | "rotation_released">;
 
 export interface Api {
   /** READ-ONLY view of the next run (dry runs): no lock, no writes, no email. */
   preview(runId: string): Promise<Work>;
   begin(runId: string): Promise<Work>;
   heartbeat(runId: string): Promise<void>;
+  /** Records verified removals (keeps the lock, sends no email). Called before any tester is added. */
+  checkpoint(runId: string, result: RemovalReport): Promise<void>;
   finish(runId: string, result: RunReport): Promise<{ invited: number; emails: { sent: number; failed: number } }>;
   abort(runId: string, code: string, message: string): Promise<void>;
 }
@@ -68,46 +75,71 @@ export async function runOnce(o: RunOptions): Promise<RunOutcome> {
     }
 
     list = await o.openList();
-    const before = await list.read();
-    const plan = planList({ current: before, adds, removals, protected: work.protected ?? [], capacity: work.capacity ?? 100 });
+    const lst = list;
+    const prot = work.protected ?? [], capacity = work.capacity ?? 100;
+    const before = await lst.read();
+    const rot = chooseRotations({ current: before, adds, removals, protected: prot, capacity });
+    const planA = planList({ current: before, adds: [], removals: rot.remove, protected: prot, capacity });
+    // never add an address that is leaving in this run
+    const leaving = new Set(removals.map((r) => norm(r.email)));
+    const addsB = adds.filter((a) => !leaving.has(norm(a.email)));
+    const blocked = adds.filter((a) => leaving.has(norm(a.email)));
+    const estimate = planList({ current: planA.target, adds: addsB, removals: [], protected: prot, capacity });
     o.log("planned", {
-      list_size: before.length, to_add: plan.toAdd.length, to_remove: plan.toRemove.length,
-      deferred: plan.deferred.length, kept_protected: plan.keptProtected.length,
+      list_size: before.length, to_remove: planA.toRemove.length, to_add: estimate.toAdd.length,
+      rotations: rot.remove.filter((r) => r.reason === "rotation").length, rotations_released: rot.released.length,
+      deferred: estimate.deferred.length + blocked.length, kept_protected: planA.keptProtected.length,
     });
 
     if (o.dryRun) {
-      // proves the session, the page, the list and the reading work. No apply(), no finish(): zero writes, zero emails.
+      // proves the session, the page, the list and the reading work. No apply(), no report: zero writes, zero emails.
       o.log("dry_run_result", { list_size: before.length, writes: 0, emails: 0 });
-      return { exitCode: 0, status: "dry_run", counts: { list_size: before.length, to_add: plan.toAdd.length, to_remove: plan.toRemove.length } };
+      return { exitCode: 0, status: "dry_run", counts: { list_size: before.length, to_add: estimate.toAdd.length, to_remove: planA.toRemove.length } };
     }
 
-    if (plan.toAdd.length || plan.toRemove.length) await list.apply(plan.toAdd, plan.toRemove);
-    let saved = await list.read({ fresh: true });
-    let v = verifyList(saved, plan);
+    /** Saves add/remove, re-reads, verifies; puts back (once) any existing entry that vanished. */
+    const save = async (plan: Plan, current: string[]) => {
+      let saved = current;
+      if (plan.toAdd.length || plan.toRemove.length) {
+        await lst.apply(plan.toAdd, plan.toRemove);
+        saved = await lst.read({ fresh: true });
+      }
+      let v = verifyList(saved, plan);
+      if (v.lostPreserved.length) {
+        o.log("restoring_lost_entries", { count: v.lostPreserved.length });
+        await lst.apply(v.lostPreserved, []);
+        saved = await lst.read({ fresh: true });
+        v = verifyList(saved, plan);
+        if (v.lostPreserved.length) throw new AutomationError("list_integrity", `${v.lostPreserved.length} existing tester(s) missing after save`);
+      }
+      if (v.unexpected.length) o.log("unexpected_entries", { count: v.unexpected.length });
+      return { saved, v };
+    };
 
-    if (v.lostPreserved.length) {
-      // an entry that was there before disappeared: put it back once, then stop for a person if it is still missing
-      o.log("restoring_lost_entries", { count: v.lostPreserved.length });
-      await list.apply(v.lostPreserved, []);
-      saved = await list.read({ fresh: true });
-      v = verifyList(saved, plan);
-      if (v.lostPreserved.length) throw new AutomationError("list_integrity", `${v.lostPreserved.length} existing tester(s) missing after save`);
+    // phase 1: make room (and expire). Recorded before anyone is added.
+    const a1 = await save(planA, before);
+    if (rot.remove.length || rot.released.length) {
+      await o.api.checkpoint(o.runId, { removed: a1.v.removed, remove_failed: a1.v.removeFailed, rotation_released: rot.released.map((r) => r.id) });
+      o.log("removals_verified", { removed: a1.v.removed.length, remove_failed: a1.v.removeFailed.length, released: rot.released.length });
     }
-    if (v.unexpected.length) o.log("unexpected_entries", { count: v.unexpected.length });
+
+    // phase 2: add only into slots that are free on the list as it was actually saved
+    const planB = planList({ current: a1.saved, adds: addsB, removals: [], protected: prot, capacity });
+    const a2 = await save(planB, a1.saved);
+    const saved = a2.saved, v = a2.v;
 
     const managedAfter = [...(work.managed ?? []), ...adds.map((a) => a.email)];
     const report: RunReport = {
-      added: v.added, add_failed: v.addFailed, deferred: plan.deferred.map((d) => d.id),
-      removed: v.removed, remove_failed: v.removeFailed,
+      added: v.added, add_failed: v.addFailed, deferred: [...planB.deferred, ...blocked].map((d) => d.id),
       list_size: saved.length, unmanaged_count: unmanagedCount(saved, managedAfter),
     };
     const r = await o.api.finish(o.runId, report);
     const counts = {
-      added: v.added.length, add_failed: v.addFailed.length, deferred: plan.deferred.length,
-      removed: v.removed.length, remove_failed: v.removeFailed.length, list_size: saved.length, emails_sent: r.emails.sent,
+      added: v.added.length, add_failed: v.addFailed.length, deferred: planB.deferred.length + blocked.length,
+      removed: a1.v.removed.length, remove_failed: a1.v.removeFailed.length, list_size: saved.length, emails_sent: r.emails.sent,
     };
     o.log("finished", counts);
-    return { exitCode: v.addFailed.length || v.removeFailed.length ? 1 : 0, status: "finished", counts };
+    return { exitCode: v.addFailed.length || a1.v.removeFailed.length ? 1 : 0, status: "finished", counts };
   } catch (e) {
     const err = e instanceof AutomationError ? e : new AutomationError("error", e instanceof Error ? e.message : String(e));
     o.log("aborted", { code: err.code, message: err.message });

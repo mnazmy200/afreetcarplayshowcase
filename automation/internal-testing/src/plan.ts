@@ -73,6 +73,37 @@ export function planList(input: PlanInput): Plan {
   return { target: [...target].sort(), toAdd, toRemove, addItems, deferred, removeItems, keptProtected, preserved };
 }
 
+/** A removal the server claimed: expiry, manual ("Remove now") or rotation (making room for a new tester). */
+export type RemovalItem = Item & { reason?: "expired" | "admin" | "rotation" };
+
+/**
+ * Rolling testers. The server picked the oldest eligible testers to make room, from ITS view of the list.
+ * This re-checks against the REAL saved list: only as many rotation picks are removed as the new testers
+ * actually need; the rest are released untouched. Expiry and manual removals always go ahead.
+ *   needed = (list after expiry/manual removals) + (new addresses not on it) - capacity
+ * Protected addresses are never removed (released), whatever the server asked.
+ */
+export function chooseRotations(input: { current: string[]; adds: Item[]; removals: RemovalItem[]; protected: string[]; capacity: number }):
+  { remove: RemovalItem[]; released: RemovalItem[]; needed: number } {
+  const cap = Math.min(Math.max(Math.floor(input.capacity), 0), GOOGLE_LIMIT);
+  const prot = new Set(input.protected.map(norm));
+  const fixed = input.removals.filter((r) => r.reason !== "rotation");
+  const rotation = input.removals.filter((r) => r.reason === "rotation");
+  const released: RemovalItem[] = rotation.filter((r) => prot.has(norm(r.email)));
+  const eligible = rotation.filter((r) => !prot.has(norm(r.email)));
+
+  const after = new Set(input.current.map(norm));
+  for (const r of fixed) if (!prot.has(norm(r.email))) after.delete(norm(r.email));
+  const leaving = new Set(input.removals.map((r) => norm(r.email)));
+  const incoming = new Set(input.adds.map((a) => norm(a.email)).filter((e) => !after.has(e) && !leaving.has(e)));
+
+  const present = eligible.filter((r) => after.has(norm(r.email)));     // oldest first, as the server ordered them
+  const absent = eligible.filter((r) => !after.has(norm(r.email)));     // already gone: nothing to remove, nothing freed
+  const needed = Math.max(0, after.size + incoming.size - cap);
+  released.push(...present.slice(needed));
+  return { remove: [...fixed, ...absent, ...present.slice(0, needed)], released, needed };
+}
+
 export type Verification = {
   added: string[];                                  // ids verified present
   addFailed: { id: string; code: string }[];        // ids NOT present after saving

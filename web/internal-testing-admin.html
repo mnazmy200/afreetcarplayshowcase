@@ -24,6 +24,7 @@
   .stat { border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
   .stat b { display:block; font-size:22px; }
   .stat span { color:var(--muted); font-size:12px; }
+  .stat.text b { font-size:14px; overflow-wrap:anywhere; } .stat.wide { grid-column:span 2; }
   input, select, button { font:inherit; color:var(--text); background:#0e1714; border:1px solid var(--line); border-radius:9px; padding:7px 10px; }
   button { cursor:pointer; } button:hover { border-color:var(--neon); } button.primary { background:var(--neon); color:#04120a; border-color:var(--neon); font-weight:700; }
   button.danger:hover { border-color:var(--red); }
@@ -64,6 +65,18 @@
       <p id="automation"></p>
       <div class="bar"><i id="capbar" style="width:0"></i></div>
       <div class="grid" id="stats" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Rolling testers (oldest out, newest in)</h2>
+      <p id="rotInfo" class="muted" style="margin-top:0"></p>
+      <div class="grid" id="rotStats"></div>
+      <h2 style="margin-top:16px">Replacement history</h2>
+      <div style="overflow:auto"><table>
+        <thead><tr><th>Removed tester</th><th>Incoming tester</th><th>Started</th><th class="hide-sm">Removed</th><th class="hide-sm">Added</th><th>Result</th></tr></thead>
+        <tbody id="rotRows"></tbody>
+      </table></div>
+      <p class="muted" id="rotExcluded"></p>
     </div>
 
     <div class="card">
@@ -205,7 +218,41 @@
     $('audit').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  async function refresh() { await Promise.all([loadStats(), loadRows()]); }
+  var ROT_RESULT = { removing: 'removing old tester', removed: 'old removed, adding new', completed: 'done', removal_failed: 'removal failed (retried)',
+    add_failed: 'add failed (slot reserved, retried)', cancelled: 'cancelled' };
+  async function loadRotation() {
+    var r = (await api({ action: 'rotation', limit: 100 })).rotation;
+    var info = $('rotInfo'); info.textContent = '';
+    info.appendChild(el('span', r.enabled ? 'On: when the list is full, a new sign-up replaces the oldest eligible tester (by invitation date). VIP/protected testers and the excluded addresses below are never rotated.'
+      : 'Off: when the list is full, new sign-ups are refused.', r.enabled ? '' : 'warn'));
+    var o = r.oldest_eligible, rm = r.removals || {}, ok = rm.succeeded || {};
+    var st = $('rotStats'); st.textContent = '';
+    [['Testers on Play list (verified)', r.list_size == null ? '—' : r.list_size + ' / ' + r.capacity],
+     ['Oldest eligible (next to rotate out)' + (o ? ' · invited ' + fmt(o.invited_at) : ''), o ? o.email : '—', 'stat text wide'],
+     ['Waiting to be added', r.queued], ['Replacements in progress', r.pending_replacements],
+     ['Removed: rotation', ok.rotation || 0], ['Removed: expiry', ok.expired || 0], ['Removed: manual', ok.admin || 0],
+     ['Failed removal attempts', rm.failed || 0]].forEach(function (p) {
+      var d = el('div', null, p[2] || 'stat'); d.appendChild(el('b', p[1] == null ? '—' : p[1])); d.appendChild(el('span', p[0])); st.appendChild(d);
+    });
+    var tb = $('rotRows'); tb.textContent = '';
+    (r.history || []).forEach(function (h) {
+      var tr = el('tr');
+      var out = el('td'); out.appendChild(el('div', h.outgoing_email)); out.appendChild(el('span', 'invited ' + fmt(h.outgoing_invited_at), 'muted')); tr.appendChild(out);
+      tr.appendChild(el('td', h.incoming_email));
+      tr.appendChild(el('td', fmt(h.created_at)));
+      tr.appendChild(el('td', fmt(h.removed_at), 'hide-sm'));
+      tr.appendChild(el('td', fmt(h.completed_at), 'hide-sm'));
+      var res = el('td'); res.appendChild(el('span', ROT_RESULT[h.status] || h.status,
+        'pill ' + (h.status === 'completed' ? 's-invited' : /failed/.test(h.status) ? 's-failed' : h.status === 'cancelled' ? 's-removed' : 's-pending')));
+      if (h.detail) res.appendChild(el('div', h.detail, 'muted')); tr.appendChild(res);
+      tb.appendChild(tr);
+    });
+    if (!(r.history || []).length) { var tr = el('tr'); var td = el('td', 'No replacements yet', 'muted'); td.colSpan = 6; tr.appendChild(td); tb.appendChild(tr); }
+    $('rotExcluded').textContent = 'Never rotated: ' + ((r.excluded || []).length ? r.excluded.join(', ') : 'none') +
+      (r.unmanaged ? ' · plus ' + r.unmanaged + ' address(es) added by hand in Play Console' : '');
+  }
+
+  async function refresh() { await Promise.all([loadStats(), loadRows(), loadRotation()]); }
 
   async function start() {
     try { await refresh(); $('login').hidden = true; $('app').hidden = false; msg(''); loadAudit(null).catch(function () {}); }

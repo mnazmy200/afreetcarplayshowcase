@@ -44,6 +44,15 @@ void main() {
     expect(err.lastTicket, isNull);
   });
 
+  test('capacity reads the rotating flag (absent = false)', () async {
+    final on = await clientFor((_) => j({'ok': true, 'capacity': 100, 'available': 0, 'expiry_days': 30, 'rotating': true})).capacity();
+    expect(on!.rotating, isTrue);
+    expect(on.closed, isFalse);
+    final off = await clientFor((_) => j({'ok': true, 'capacity': 100, 'available': 0, 'expiry_days': 30})).capacity();
+    expect(off!.rotating, isFalse);
+    expect(off.closed, isTrue);
+  });
+
   test('invitationSent is true only for state invitation_sent', () async {
     final seen = <http.Request>[];
     var state = 'processing';
