@@ -75,6 +75,7 @@ const features = <Feature>[
   Feature('iptv', 'media', Icons.live_tv_rounded),
   Feature('videos', 'media', Icons.video_library_rounded),
   Feature('ambient', 'media', Icons.waves_rounded, shot: 'assets/screenshots/phone-ambient.jpeg', phone: true, art: Art.wave),
+  Feature('quiz', 'media', Icons.quiz_rounded, art: Art.score),
 
   // ---- smart utilities
   Feature('parking', 'util', Icons.local_parking_rounded, shot: 'assets/screenshots/phone-parking.jpeg', phone: true, art: Art.map),

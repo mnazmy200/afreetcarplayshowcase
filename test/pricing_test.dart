@@ -126,10 +126,16 @@ void main() {
 
   testWidgets('mobile (360 px): one column, Lifetime listed first, no overflow', (tester) async {
     await openPricing(tester, size: const Size(360, 780));
-    final life = tester.getRect(find.byKey(const ValueKey('plan-life')));
-    final month = tester.getRect(find.byKey(const ValueKey('plan-month')));
-    expect(life.top, lessThan(month.top));
-    expect(life.width, closeTo(month.width, 0.5));
+    Rect rect(String k) => tester.getRect(find.byKey(ValueKey(k)));
+    expect(rect('plan-life').top, lessThan(rect('plan-month').top));
+    // widths are measured once each card has scrolled in and its 3D morph-in has finished
+    Future<double> width(String k) async {
+      await bringIntoView(tester, find.byKey(ValueKey(k)));
+      await frames(tester, 12);
+      return rect(k).width;
+    }
+
+    expect(await width('plan-life'), closeTo(await width('plan-month'), 0.5));
     expect(tester.takeException(), isNull);
   });
 }

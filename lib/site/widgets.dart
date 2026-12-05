@@ -203,10 +203,145 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
     final a = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
     return AnimatedBuilder(
       animation: a,
-      builder: (_, child) => Opacity(
-        opacity: a.value,
-        child: Transform.translate(offset: Offset(0, widget.dy * (1 - a.value)), child: child),
-      ),
+      // morph in: rises, swings up from a slight 3D tilt (top edge away from the viewer) and scales to size
+      builder: (_, child) {
+        final t = 1 - a.value;
+        if (t == 0) return child!;
+        return Opacity(
+          opacity: a.value,
+          child: Transform(
+            alignment: Alignment.bottomCenter,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.0011)
+              ..translateByDouble(0, widget.dy * t, 0, 1)
+              ..rotateX(-0.32 * t)
+              ..scaleByDouble(1 - 0.04 * t, 1 - 0.04 * t, 1, 1),
+            child: child,
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// 3D tilt toward the pointer, with a soft moving glare: for real screenshots and photos.
+/// [maxTilt] in radians. Flat with reduced motion and on touch screens (no hover).
+class Tilt3D extends StatefulWidget {
+  final Widget child;
+  final double maxTilt;
+  final BorderRadius radius;
+  const Tilt3D({super.key, required this.child, this.maxTilt = 0.12, this.radius = const BorderRadius.all(Radius.circular(22))});
+
+  @override
+  State<Tilt3D> createState() => _Tilt3DState();
+}
+
+class _Tilt3DState extends State<Tilt3D> {
+  Offset _p = Offset.zero; // -1..1 in both axes, 0 = centre
+
+  void _move(PointerEvent e) {
+    final size = context.size;
+    if (size == null || size.isEmpty) return;
+    final x = ((e.localPosition.dx / size.width) * 2 - 1).clamp(-1.0, 1.0);
+    final y = ((e.localPosition.dy / size.height) * 2 - 1).clamp(-1.0, 1.0);
+    setState(() => _p = Offset(x, y));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (reduceMotion(context)) return widget.child;
+    return MouseRegion(
+        onHover: _move,
+        onExit: (_) => setState(() => _p = Offset.zero),
+        child: TweenAnimationBuilder<Offset>(
+          tween: Tween(end: _p),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          builder: (_, p, child) => Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.0012)
+              ..rotateX(-p.dy * widget.maxTilt)
+              ..rotateY(p.dx * widget.maxTilt),
+            child: Stack(fit: StackFit.passthrough, children: [
+              child!,
+              if (p != Offset.zero)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: widget.radius,
+                        gradient: RadialGradient(
+                          center: Alignment(p.dx, p.dy),
+                          radius: 0.9,
+                          colors: [Colors.white.withValues(alpha: 0.14 * p.distance.clamp(0, 1)), Colors.transparent],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          child: widget.child,
+        ),
+      );
+  }
+}
+
+/// Scroll-driven 3D: the child starts tilted back like a car display seen from the driver's seat
+/// and flattens as it reaches the middle of the screen. Static with reduced motion.
+class ScrollTilt3D extends StatefulWidget {
+  final Widget child;
+  final double maxTilt;
+  const ScrollTilt3D({super.key, required this.child, this.maxTilt = 0.5});
+
+  @override
+  State<ScrollTilt3D> createState() => _ScrollTilt3DState();
+}
+
+class _ScrollTilt3DState extends State<ScrollTilt3D> {
+  ScrollPosition? _pos;
+  double _t = 1; // 1 = fully tilted, 0 = flat
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final p = Scrollable.maybeOf(context)?.position;
+    if (p != _pos) {
+      _pos?.removeListener(_update);
+      _pos = p?..addListener(_update);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _update());
+  }
+
+  void _update() {
+    if (!mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return;
+    final h = MediaQuery.sizeOf(context).height;
+    final centre = box.localToGlobal(Offset.zero).dy + box.size.height / 2;
+    // fully tilted when entering at the bottom, flat once the centre passes 55% of the screen
+    final t = ((centre - h * 0.55) / (h * 0.5)).clamp(0.0, 1.0);
+    if ((t - _t).abs() > 0.002) setState(() => _t = t);
+  }
+
+  @override
+  void dispose() {
+    _pos?.removeListener(_update);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (reduceMotion(context)) return widget.child;
+    final t = Curves.easeOut.transform(_t);
+    return Transform(
+      alignment: Alignment.bottomCenter,
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, 0.0009)
+        ..rotateX(-widget.maxTilt * t)
+        ..scaleByDouble(1 - 0.08 * t, 1 - 0.08 * t, 1, 1),
       child: widget.child,
     );
   }
@@ -255,21 +390,21 @@ class _PrimaryButtonState extends State<PrimaryButton> {
                 padding: pad,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(99),
-                  gradient: Brand.neonGradient,
-                  boxShadow: [BoxShadow(color: Brand.neon.withValues(alpha: _hover ? 0.45 : 0.22), blurRadius: _hover ? 34 : 22, spreadRadius: -4)],
+                  gradient: Brand.goldGradient,
+                  boxShadow: [BoxShadow(color: Brand.gold.withValues(alpha: _hover ? 0.42 : 0.18), blurRadius: _hover ? 34 : 22, spreadRadius: -4)],
                 ),
                 child: Row(mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                   Flexible(
                     child: Text(widget.label,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: const Color(0xFF02140A), fontWeight: FontWeight.w700, fontSize: widget.compact ? 14 : 16, height: 1.2)),
+                        style: TextStyle(color: Brand.onGold, fontWeight: FontWeight.w700, fontSize: widget.compact ? 14 : 16, height: 1.2)),
                   ),
                   if (widget.icon != null) ...[
                     const SizedBox(width: 10),
                     AnimatedSlide(
                       offset: Offset(_hover ? 0.15 : 0, 0),
                       duration: const Duration(milliseconds: 200),
-                      child: Icon(widget.icon, size: widget.compact ? 16 : 19, color: const Color(0xFF02140A)),
+                      child: Icon(widget.icon, size: widget.compact ? 16 : 19, color: Brand.onGold),
                     ),
                   ],
                 ]),

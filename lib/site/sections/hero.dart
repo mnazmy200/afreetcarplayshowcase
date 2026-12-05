@@ -104,10 +104,10 @@ class _HeroState extends State<HeroSection> with TickerProviderStateMixin {
             children: [
               PrimaryButton(key: const ValueKey('hero-get'), label: s['cta_get'], icon: Icons.arrow_forward_rounded, onTap: () => getApp(context, 'hero')),
               GhostButton(
-                key: const ValueKey('hero-buy-wa'),
-                label: s['cta_buy_wa'],
-                icon: Icons.chat_rounded,
-                onTap: () => openWhatsApp(context, 'hero'),
+                key: const ValueKey('hero-license'),
+                label: s['hero_license'],
+                icon: Icons.workspace_premium_rounded,
+                onTap: () => unlockPremium(context, 'hero'),
               ),
             ],
           ),
@@ -120,9 +120,9 @@ class _HeroState extends State<HeroSection> with TickerProviderStateMixin {
             key: const ValueKey('hero-explore'),
             onPressed: () {
               track('explore_features_click', {'location': 'hero'});
-              SiteNav.goTo(context, 'cars');
+              SiteNav.goTo(context, 'features');
             },
-            icon: const Icon(Icons.photo_library_rounded, size: 18, color: Brand.neon),
+            icon: const Icon(Icons.explore_rounded, size: 18, color: Brand.neon),
             label: Text(s['hero_explore'], style: const TextStyle(color: Brand.neon, fontWeight: FontWeight.w600, decoration: TextDecoration.underline, decorationColor: Brand.neon)),
           ),
           0.55,

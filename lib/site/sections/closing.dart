@@ -11,7 +11,7 @@ class FaqSection extends StatelessWidget {
   const FaqSection({super.key});
 
   /// Display order.
-  static const order = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  static const order = [1, 2, 3, 10, 11, 4, 5, 6, 13, 12, 7, 8, 9];
 
   @override
   Widget build(BuildContext context) {

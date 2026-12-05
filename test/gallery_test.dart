@@ -30,7 +30,7 @@ void main() {
     expect(find.text(strings['ar']!['g_dash_t']!), findsNWidgets(2)); // card + viewer caption
     await tester.tap(find.byKey(const ValueKey('viewer-left')));
     await frames(tester, 6);
-    expect(find.text('2 / ${carShots.length}'), findsOneWidget); // RTL: left arrow = next
+    expect(find.text('2 / ${allShots.length}'), findsOneWidget); // RTL: left arrow = next
     await tester.tap(find.byKey(const ValueKey('viewer-close')));
     await frames(tester, 6);
     expect(find.byKey(const ValueKey('viewer-close')), findsNothing);

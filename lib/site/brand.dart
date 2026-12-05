@@ -4,19 +4,24 @@ import 'package:flutter/material.dart';
 class Brand {
   Brand._();
 
-  // deep automotive black
-  static const bg0 = Color(0xFF040506);
-  static const bg1 = Color(0xFF080B0A);
-  static const bg2 = Color(0xFF0D1211);
+  // deep automotive green-black (brand dark background #14201A)
+  static const bg0 = Color(0xFF0E1712);
+  static const bg1 = Color(0xFF14201A);
+  static const bg2 = Color(0xFF1A2921);
   static const surface = Color(0x0DFFFFFF);
   static const surfaceHi = Color(0x17FFFFFF);
   static const stroke = Color(0x1AFFFFFF);
   static const strokeHi = Color(0x33FFFFFF);
 
-  // one elegant neon accent, used sparingly
-  static const neon = Color(0xFF3DFFA2);
-  static const neonSoft = Color(0xFFA6FFD2);
-  static const neonDeep = Color(0xFF00B864);
+  // brand greens: primary #12A150, dark #0B5D30 (the "neon" names are kept from the first design)
+  static const neon = Color(0xFF12A150);
+  static const neonSoft = Color(0xFF7BE3A6);
+  static const neonDeep = Color(0xFF0B5D30);
+
+  // brand yellow: primary calls to action and the Lifetime plan
+  static const gold = Color(0xFFFFC928);
+  static const goldSoft = Color(0xFFFFE07A);
+  static const onGold = Color(0xFF1F1600);
 
   static const text = Color(0xFFF3F6F4);
   static const text2 = Color(0xFFA7B1AC);
@@ -27,6 +32,7 @@ class Brand {
   static const red = Color(0xFFFF5A5F);
 
   static const neonGradient = LinearGradient(colors: [neonSoft, neon, neonDeep], begin: Alignment.topLeft, end: Alignment.bottomRight);
+  static const goldGradient = LinearGradient(colors: [goldSoft, gold, Color(0xFFE9A800)], begin: Alignment.topLeft, end: Alignment.bottomRight);
 
   static String font(String lang) => lang == 'ar' ? 'Cairo' : 'Inter';
 }

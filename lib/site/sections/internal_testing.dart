@@ -109,8 +109,27 @@ class _InternalTestingSectionState extends State<InternalTestingSection> {
 
   @override
   Widget build(BuildContext context) {
-    if (!internalTestingClient.configured) return const SizedBox.shrink();
     final s = S.of(context);
+    // Built without --dart-define-from-file=.env: no sign-up endpoint. Keep the section (every
+    // "Get AFREET DRIVE" button lands here) and send people to WhatsApp instead of showing nothing.
+    if (!internalTestingClient.configured) {
+      return Section(
+        maxWidth: 760,
+        child: Reveal(
+          child: Glass(
+            key: const ValueKey('it-unconfigured'),
+            padding: const EdgeInsets.all(28),
+            child: Column(children: [
+              Heading(kicker: s['ea_kicker'], title: s['it_title'], center: true),
+              const SizedBox(height: 16),
+              Text(s['it_unavailable'], textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, height: 1.6, color: Brand.text2)),
+              const SizedBox(height: 22),
+              PrimaryButton(label: s['sp_wa_btn'], icon: Icons.chat_rounded, onTap: () => openWhatsApp(context, 'internal_unconfigured')),
+            ]),
+          ),
+        ),
+      );
+    }
     final w = MediaQuery.sizeOf(context).width;
     final wide = w >= 960;
     final full = _cap != null && _cap!.closed; // only when the list is full AND rotation is off

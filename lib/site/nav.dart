@@ -10,7 +10,7 @@ import 'brand.dart';
 import 'i18n.dart';
 import 'widgets.dart';
 
-/// Lets any widget scroll the page to a section ('features', 'demo', 'pricing', 'get', ...).
+/// Lets any widget scroll the page to a section ('features', 'gallery', 'pricing', 'get', ...).
 class SiteNav extends InheritedWidget {
   final void Function(String id) go;
   const SiteNav({super.key, required this.go, required super.child});
@@ -37,7 +37,7 @@ void openWhatsApp(BuildContext c, String from) {
   openExternalUrl(whatsappUrl(S.of(c).lang));
 }
 
-const navItems = [('features', 'nav_features'), ('demo', 'nav_demo'), ('intel', 'nav_intel'), ('safety', 'nav_safety'), ('pricing', 'nav_pricing'), ('faq', 'nav_faq')];
+const navItems = [('auto', 'nav_auto'), ('features', 'nav_features'), ('gallery', 'nav_gallery'), ('pricing', 'nav_pricing'), ('faq', 'nav_faq'), ('support', 'nav_support')];
 
 class NavBar extends StatelessWidget {
   final bool solid;
@@ -47,7 +47,7 @@ class NavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = S.of(context);
     final w = MediaQuery.sizeOf(context).width;
-    final wide = w >= 1100;
+    final wide = w >= 1280; // 7 links + language + CTA need the room
     final pad = w < 640 ? 16.0 : 32.0;
     return ClipRect(
       child: BackdropFilter(

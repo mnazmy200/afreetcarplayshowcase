@@ -109,13 +109,13 @@ class _PlanCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Brand.text))),
-          if (best) Pill(s['best'], icon: Icons.star_rounded),
+          if (best) Pill(s['best'], icon: Icons.star_rounded, color: Brand.gold),
         ]),
         const SizedBox(height: 18),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
-          child: Text(price, style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, letterSpacing: -1.5, color: best ? Brand.neon : Brand.text)),
+          child: Text(price, style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, letterSpacing: -1.5, color: best ? Brand.gold : Brand.text)),
         ),
         const SizedBox(height: 4),
         Text(per, style: const TextStyle(fontSize: 13, color: Brand.text3)),
@@ -126,7 +126,7 @@ class _PlanCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(children: [
-              Icon(Icons.check_rounded, size: 16, color: best ? Brand.neon : Brand.text2),
+              Icon(Icons.check_rounded, size: 16, color: best ? Brand.gold : Brand.text2),
               const SizedBox(width: 8),
               Expanded(child: Text(s[k], style: const TextStyle(fontSize: 13.5, color: Brand.text2))),
             ]),
@@ -168,11 +168,11 @@ class _CardShellState extends State<_CardShell> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: hi ? [Brand.neon.withValues(alpha: 0.12), Brand.neon.withValues(alpha: 0.02)] : [Colors.white.withValues(alpha: 0.05), Colors.white.withValues(alpha: 0.015)],
+            colors: hi ? [Brand.gold.withValues(alpha: 0.12), Brand.neonDeep.withValues(alpha: 0.10)] : [Colors.white.withValues(alpha: 0.05), Colors.white.withValues(alpha: 0.015)],
           ),
-          border: Border.all(color: hi ? Brand.neon.withValues(alpha: 0.6) : (_hover ? Brand.strokeHi : Brand.stroke), width: hi ? 1.4 : 1),
+          border: Border.all(color: hi ? Brand.gold.withValues(alpha: 0.7) : (_hover ? Brand.strokeHi : Brand.stroke), width: hi ? 1.4 : 1),
           boxShadow: [
-            if (hi || _hover) BoxShadow(color: (hi ? Brand.neon : Colors.black).withValues(alpha: hi ? (_hover ? 0.22 : 0.12) : 0.4), blurRadius: 50, spreadRadius: -12, offset: const Offset(0, 18)),
+            if (hi || _hover) BoxShadow(color: (hi ? Brand.gold : Colors.black).withValues(alpha: hi ? (_hover ? 0.22 : 0.12) : 0.4), blurRadius: 50, spreadRadius: -12, offset: const Offset(0, 18)),
           ],
         ),
         child: widget.child,

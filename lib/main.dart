@@ -7,7 +7,7 @@
 //    lib/site/features.dart     verified feature inventory (source of the feature explorer)
 //    lib/site/analytics.dart    funnel events -> window.dataLayer + `afreet:analytics` DOM event
 //    lib/site/widgets.dart      design system; art.dart drawn illustrations; nav.dart navigation
-//    lib/site/sections/         hero, vision, features, demo, intelligence, safety, compare,
+//    lib/site/sections/         hero, vision, Android Auto, features, gallery, intelligence, safety, compare,
 //                               pricing, get (Early Access), internal_testing (Internal Testing),
 //                               closing (FAQ, final CTA, footer)
 //  Early Access: lib/early_access/ + web/index.html (Turnstile). Configure with
@@ -23,8 +23,8 @@ import 'site/brand.dart';
 import 'site/i18n.dart';
 import 'site/nav.dart';
 import 'site/sections/closing.dart';
+import 'site/sections/commerce.dart';
 import 'site/sections/compare.dart';
-import 'site/sections/demo.dart';
 import 'site/sections/features_section.dart';
 import 'site/sections/gallery.dart';
 import 'site/sections/get.dart';
@@ -91,8 +91,10 @@ class _ShowcaseAppState extends State<ShowcaseApp> {
 bool showClosedTesting = false;
 
 /// Sections in page order; ids are the in-page anchors used by navigation.
-List<String> get _sections => ['top', 'youtube', 'cars', 'phones', 'vision', 'features', 'demo', 'intel', 'safety', 'compare', 'pricing',
-      if (showClosedTesting) 'get', 'internal', 'faq', 'final', 'footer'];
+/// Journey: discover (hero, YouTube, what it is) -> capabilities (Android Auto, features, gallery,
+/// intelligence, safety) -> why (compare) -> buy (pricing) -> download -> answers and support.
+List<String> get _sections => ['top', 'youtube', 'vision', 'auto', 'features', 'gallery', 'intel', 'safety', 'compare', 'pricing',
+      if (showClosedTesting) 'get', 'internal', 'faq', 'support', 'final', 'footer'];
 
 class ShowcasePage extends StatefulWidget {
   const ShowcasePage({super.key});
@@ -179,11 +181,10 @@ class _ShowcasePageState extends State<ShowcasePage> {
     final children = <Widget>[
       _section('top', const HeroSection()),
       _section('youtube', const YouTubeSection()),
-      _section('cars', const RealCarsSection()),
-      _section('phones', const PhoneTourSection()),
       _section('vision', const VisionSection()),
+      _section('auto', const AndroidAutoSection()),
       _section('features', const FeaturesSection()),
-      _section('demo', const DemoSection()),
+      _section('gallery', const GallerySection()),
       _section('intel', const IntelligenceSection()),
       _section('safety', const SafetySection()),
       _section('compare', const CompareSection()),
@@ -191,6 +192,7 @@ class _ShowcasePageState extends State<ShowcasePage> {
       if (showClosedTesting) _section('get', const GetSection()),
       _section('internal', const InternalTestingSection()),
       _section('faq', const FaqSection()),
+      _section('support', const SupportSection()),
       _section('final', const FinalCta()),
       _section('footer', const Footer()),
     ];
