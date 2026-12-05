@@ -41,8 +41,8 @@ void main() {
     analyticsSink = (e, p) => events.add((e, p));
   });
 
-  test('every WhatsApp link is the QR chat link, in both languages and for every plan', () {
-    const link = 'https://wa.me/qr/ZQ567PTKBIMMJ1?s=v';
+  test('every WhatsApp link is the business chat link, in both languages and for every plan', () {
+    const link = 'https://wa.me/message/ULETUUHL4WXYI1';
     expect(whatsappUrl('en'), link);
     expect(whatsappUrl('ar'), link);
     expect(whatsappPlanUrl('en', plan: 'Lifetime', price: '999 EGP'), link);

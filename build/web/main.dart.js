@@ -8215,7 +8215,7 @@ rc(a,b){A.eu("hero_cta_click",A.ad(["cta","get","location",b],t.N,t.X))
 A.k_(a,"get")},
 HG(a,b){A.eu("support_click",A.ad(["channel","whatsapp","location",b],t.N,t.X))
 A.c7(a)
-A.aG0("https://wa.me/qr/ZQ567PTKBIMMJ1?s=v")},
+A.aG0("https://wa.me/message/ULETUUHL4WXYI1")},
 BQ:function BQ(a,b,c){this.f=a
 this.b=b
 this.a=c},
@@ -44616,7 +44616,7 @@ return new A.v9(A.bh(e,B.L,B.l,B.n),g,new A.b5("plan-"+d,s))}}
 A.aoT.prototype={
 $0(){var s=this.a.c
 A.eu("purchase_initiated",A.ad(["plan",A.tP(s),"price",A.aC0(s),"currency","EGP","channel","whatsapp"],t.N,t.X))
-A.aG0("https://wa.me/qr/ZQ567PTKBIMMJ1?s=v")},
+A.aG0("https://wa.me/message/ULETUUHL4WXYI1")},
 $S:0}
 A.v9.prototype={
 a9(){return new A.Qz()}}
@@ -95012,12 +95012,12 @@ r($,"aZ5","bd",()=>$.ayG())
 r($,"aYC","avt",()=>{A.aOO()
 return B.CT})
 s($,"aXX","aI2",()=>A.cy("^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$",!1))
-r($,"aZi","wu",()=>{var q,p,o,n="https://rxpeyjhkvjvcbjwtsvwg.supabase.co/functions/v1/request-internal-testing",m=A.aPt(n)
-if(m!=null)q=m.geI()==="https"||m.gle()==="localhost"||m.gle()==="127.0.0.1"
+r($,"aZi","wu",()=>{var q,p,o,n=A.aPt("")
+if(n!=null)q=n.geI()==="https"||n.gle()==="localhost"||n.gle()==="127.0.0.1"
 else q=!1
-p=B.c.gbx(n)&&q?m:null
+p=B.c.gbx("")&&q?n:null
 o=A.aJM()
-return new A.a5I(p,"0x4AAAAAAGXSbIgioR0rBRWp",o,A.aUH())})
+return new A.a5I(p,"",o,A.aUH())})
 s($,"aYx","aIq",()=>{var q=A.aMQ()
 q.b=B.aq
 q.d=B.cB
