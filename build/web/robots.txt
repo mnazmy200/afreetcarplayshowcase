@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /internal-testing-admin.html
+
+Sitemap: https://afreet.pages.dev/sitemap.xml
