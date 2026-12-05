@@ -65,6 +65,15 @@ class Offer {
   static const wasYearly = 999;
   static const wasLifetime = 1999;
 
+  /// The limited-time discount ends here (Cairo time, UTC+2). After it, the struck-through prices,
+  /// badges and countdown disappear on their own and only the plain prices remain.
+  static final saleEnds = DateTime.utc(2026, 12, 31, 21, 59, 59); // 31 Dec 2026, 23:59:59 Cairo
+
+  /// Clock used for the sale; tests replace it.
+  static DateTime Function() clock = DateTime.now;
+  static bool get saleOn => clock().isBefore(saleEnds);
+  static Duration get saleLeft => saleOn ? saleEnds.difference(clock()) : Duration.zero;
+
   /// Percent off, rounded: 1999 -> 999 is 50.
   static int off(int was, int now) => ((was - now) * 100 / was).round();
 

@@ -35,6 +35,7 @@ void main() {
   late List<(String, Map<String, Object?>)> events;
   setUp(() {
     internalTestingClient = _ItClient();
+    Offer.clock = () => DateTime.utc(2026, 12, 10, 12);
     opened = [];
     openExternalUrl = opened.add;
     events = [];
@@ -59,6 +60,23 @@ void main() {
     expect(find.byKey(const ValueKey('was-life')), findsOneWidget);
     expect(find.text('1999 EGP'), findsWidgets);
     expect(find.text('50% OFF'), findsWidgets);
+  });
+
+  testWidgets('limited-time banner counts down to the sale end', (tester) async {
+    await openPricing(tester);
+    expect(find.byKey(const ValueKey('sale-banner')), findsOneWidget);
+    // 10 Dec 12:00 UTC -> 31 Dec 21:59:59 UTC = 21 days 09:59:59
+    expect(find.text('21'), findsWidgets);
+    expect(find.text('59'), findsWidgets);
+  });
+
+  testWidgets('after the sale ends: no banner, no struck-through prices, plain prices stay', (tester) async {
+    Offer.clock = () => DateTime.utc(2027, 1, 1);
+    await openPricing(tester);
+    expect(find.byKey(const ValueKey('sale-banner')), findsNothing);
+    expect(find.byKey(const ValueKey('was-life')), findsNothing);
+    expect(find.text('50% OFF'), findsNothing);
+    expect(inPlan('life', find.text('999 EGP')), findsOneWidget);
   });
 
   test('prices come from Offer', () {

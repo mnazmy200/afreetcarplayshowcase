@@ -1,5 +1,7 @@
 // Pricing: free 24-hour trial + Monthly / Yearly / Lifetime licenses (prices from Offer), bought on
 // WhatsApp (the site takes no payments), then the real activation steps.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../open_url.dart';
@@ -19,7 +21,8 @@ class PricingSection extends StatelessWidget {
     return Section(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Reveal(child: Heading(kicker: s['pr_kicker'], title: s['pr_title'], sub: s['pr_sub'], center: true)),
-        const SizedBox(height: 52),
+        SizedBox(height: Offer.saleOn ? 36 : 52),
+        if (Offer.saleOn) ...[const Reveal(child: Center(child: _SaleBanner())), const SizedBox(height: 28)],
         LayoutBuilder(builder: (_, c) {
           final cols = c.maxWidth >= 1080 ? 4 : (c.maxWidth >= 620 ? 2 : 1);
           const gap = 16.0;
@@ -112,15 +115,17 @@ class _PlanCard extends StatelessWidget {
           if (best) Pill(s['best'], icon: Icons.star_rounded, color: Brand.gold),
         ]),
         const SizedBox(height: 18),
-        Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text(
-            Offer.money(plan.was, s.lang),
-            key: ValueKey('was-${plan.id}'),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Brand.text3, decoration: TextDecoration.lineThrough, decorationColor: Brand.red, decorationThickness: 2),
-          ),
-          Pill(s.lang == 'ar' ? 'خصم ${plan.off}%' : '${plan.off}% OFF', color: Brand.red),
-        ]),
-        const SizedBox(height: 6),
+        if (Offer.saleOn) ...[
+          Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(
+              Offer.money(plan.was, s.lang),
+              key: ValueKey('was-${plan.id}'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Brand.text3, decoration: TextDecoration.lineThrough, decorationColor: Brand.red, decorationThickness: 2),
+            ),
+            Pill(s.lang == 'ar' ? 'خصم ${plan.off}%' : '${plan.off}% OFF', color: Brand.red),
+          ]),
+          const SizedBox(height: 6),
+        ],
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
@@ -144,6 +149,73 @@ class _PlanCard extends StatelessWidget {
         best
             ? PrimaryButton(key: ValueKey('buy-${plan.id}'), label: s['plan_cta_${plan.id}'], icon: Icons.arrow_forward_rounded, expand: true, onTap: buy)
             : GhostButton(key: ValueKey('buy-${plan.id}'), label: s['plan_cta_${plan.id}'], expand: true, onTap: buy),
+      ]),
+    );
+  }
+}
+
+/// "Limited-time offer" banner with a live countdown to Offer.saleEnds.
+class _SaleBanner extends StatefulWidget {
+  const _SaleBanner();
+
+  @override
+  State<_SaleBanner> createState() => _SaleBannerState();
+}
+
+class _SaleBannerState extends State<_SaleBanner> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final left = Offer.saleLeft;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final units = [
+      (left.inDays, s['sale_d']),
+      (left.inHours % 24, s['sale_h']),
+      (left.inMinutes % 60, s['sale_m']),
+      (left.inSeconds % 60, s['sale_s']),
+    ];
+    return Container(
+      key: const ValueKey('sale-banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: Brand.red.withValues(alpha: 0.08),
+        border: Border.all(color: Brand.red.withValues(alpha: 0.45)),
+      ),
+      child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 18, runSpacing: 12, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.local_fire_department_rounded, size: 20, color: Brand.red),
+          const SizedBox(width: 8),
+          Flexible(child: Text(s['sale_t'], style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Brand.text))),
+        ]),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (i, (v, u)) in units.indexed) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Container(
+              constraints: const BoxConstraints(minWidth: 46),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(10)),
+              child: Column(children: [
+                Text(two(v), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Brand.text, fontFeatures: [FontFeature.tabularFigures()])),
+                Text(u, style: const TextStyle(fontSize: 10.5, color: Brand.text3)),
+              ]),
+            ),
+          ],
+        ]),
       ]),
     );
   }
