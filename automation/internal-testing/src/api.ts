@@ -1,4 +1,5 @@
 // Client for the internal-testing-worker Edge Function (bearer token; never logged).
+import type { EmailsApi } from "./emails.ts";
 import type { HealthResult, SessionApi } from "./health.ts";
 import type { Api, RemovalReport, RunReport, Work } from "./run.ts";
 
@@ -7,7 +8,7 @@ import type { Api, RemovalReport, RunReport, Work } from "./run.ts";
  * abort so the server knows WHICH stored session Google refused, and later runs with the same one wait for
  * a re-authentication instead of failing every 30 minutes.
  */
-export function httpApi(url: string, token: string, fetchImpl: typeof fetch = fetch, fingerprint?: string): Api & SessionApi {
+export function httpApi(url: string, token: string, fetchImpl: typeof fetch = fetch, fingerprint?: string): Api & SessionApi & EmailsApi {
   async function call(body: Record<string, unknown>) {
     const res = await fetchImpl(url, {
       method: "POST",
@@ -34,5 +35,9 @@ export function httpApi(url: string, token: string, fetchImpl: typeof fetch = fe
     },
     sessionGate: async (fp) => ({ skip: !!(await call({ action: "session_gate", run_id: sessionRun, fingerprint: fp })).skip }),
     health: async (result: HealthResult, code, fp) => { await call({ action: "health", run_id: sessionRun, result, code, fingerprint: fp }); },
+    sendEmails: async () => {
+      const r = await call({ action: "send_emails", run_id: `emails-${process.env.GITHUB_RUN_ID || "local"}-${process.env.GITHUB_RUN_ATTEMPT || "1"}` });
+      return { emails: { sent: Number(r.emails?.sent) || 0, failed: Number(r.emails?.failed) || 0 }, next_due_seconds: typeof r.next_due_seconds === "number" ? r.next_due_seconds : null };
+    },
   };
 }

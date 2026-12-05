@@ -2,6 +2,7 @@
 //   node src/main.ts run       normal run (GitHub Actions)
 //   node src/main.ts dry-run   opens Play Console, reads the list, plans, changes NOTHING (claimed work is requeued)
 //   node src/main.ts health    read-only Google session check only (no tester changes); also part of every `run`
+//   node src/main.ts emails    sends the held-back opt-in emails once 10 minutes have passed (workflow "Internal Testing emails")
 //   node src/main.ts login     LOCAL ONLY: sign in as the dedicated account and save the session for the GitHub secret
 //
 // Environment (GitHub Secrets in CI):
@@ -14,6 +15,7 @@ import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { httpApi } from "./api.ts";
+import { sendDueEmails } from "./emails.ts";
 import { openPlayConsoleList, validateTestersUrl } from "./play_console.ts";
 import { redact } from "./plan.ts";
 import { checkPlayConsoleSession, runCycle, sessionFingerprint } from "./health.ts";
@@ -115,7 +117,15 @@ async function exportProfile() {
 async function main(): Promise<number> {
   if (mode === "login") { await login(); return Number(process.exitCode ?? 0); }
   if (mode === "export-profile") { await exportProfile(); return Number(process.exitCode ?? 0); }
-  if (mode !== "run" && mode !== "dry-run" && mode !== "health") { console.error("usage: node src/main.ts run|dry-run|health|login|export-profile"); return 64; }
+  if (mode === "emails") {
+    // held-back opt-in emails (10 minutes after verification); needs no Play Console session
+    const missingE = ["INTERNAL_TESTING_WORKER_URL", "INTERNAL_TESTING_WORKER_TOKEN"].filter((k) => !env(k));
+    if (missingE.length) { log("config_missing", { missing: missingE }); return 1; }
+    const r = await sendDueEmails({ api: httpApi(env("INTERNAL_TESTING_WORKER_URL"), env("INTERNAL_TESTING_WORKER_TOKEN")), log });
+    log("emails_done", r);
+    return 0;
+  }
+  if (mode !== "run" && mode !== "dry-run" && mode !== "health") { console.error("usage: node src/main.ts run|dry-run|health|emails|login|export-profile"); return 64; }
 
   const needed = mode === "health"
     ? ["INTERNAL_TESTING_WORKER_URL", "INTERNAL_TESTING_WORKER_TOKEN", "PLAY_CONSOLE_TESTERS_URL", "PLAY_CONSOLE_STORAGE_STATE"]

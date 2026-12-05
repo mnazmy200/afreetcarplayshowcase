@@ -1,0 +1,42 @@
+# Afreet Internal Testing: sends the opt-in emails 10 minutes after a tester was verified on the Play list.
+# Google Play needs a few minutes before a newly added tester can see the app, so the server holds each email
+# back for 10 minutes. This workflow starts when an "Internal Testing sync" run ends, waits until the held-back
+# emails are due and asks the server to send them. Anything still waiting after 15 minutes is sent by a later
+# run. It never opens Play Console and never changes the tester list.
+# Separate from the sync workflow, so its wait never delays the next sign-up's sync run.
+# The repository is public: logs show counts only (no addresses).
+name: Internal Testing emails
+
+on:
+  workflow_run:
+    workflows: ["Internal Testing sync"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: internal-testing-emails
+  cancel-in-progress: false
+
+jobs:
+  emails:
+    if: vars.INTERNAL_TESTING_LIVE == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: automation/internal-testing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: automation/internal-testing
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Send held-back opt-in emails
+        env:
+          INTERNAL_TESTING_WORKER_URL: ${{ secrets.INTERNAL_TESTING_WORKER_URL }}
+          INTERNAL_TESTING_WORKER_TOKEN: ${{ secrets.INTERNAL_TESTING_WORKER_TOKEN }}
+        run: node src/main.ts emails
