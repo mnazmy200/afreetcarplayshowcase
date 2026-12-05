@@ -4,7 +4,12 @@
 # workflow never touches.
 #
 # Started by: a sign-up (repository_dispatch from Supabase), the schedule (fallback + expiry cleanup),
-# or by hand (Actions tab -> Run workflow; dry-run only reads and plans).
+# or by hand (Actions tab -> Run workflow; dry-run only reads and plans; health only checks the Google session).
+#
+# GOOGLE SESSION MONITORING: every scheduled run also checks the stored Play Console session (read-only)
+# when it has nothing to change, and reports VALID / NEEDS_REAUTH / PERMISSION_WALL / TEMPORARY_ERROR to the
+# Admin Panel. Once Google refuses a stored session, later runs skip Play Console (green, queue kept) until
+# it is re-authenticated. These checks DETECT expiry; they do not renew the stored session.
 #
 # LIVE SWITCH: changes to the tester list happen only when the repository variable
 #   INTERNAL_TESTING_LIVE = true      (Settings > Secrets and variables > Actions > Variables)
@@ -22,9 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "run = apply changes; dry-run = read and plan only"
+        description: "run = apply changes + session check; dry-run = read and plan only; health = read-only Google session check"
         type: choice
-        options: [dry-run, run]
+        options: [dry-run, run, health]
         default: dry-run
 
 permissions:

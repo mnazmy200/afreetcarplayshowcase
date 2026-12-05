@@ -54,6 +54,7 @@
       <button class="primary" id="connect">Connect</button>
       <button id="logout">Forget token</button>
     </div>
+    <p class="muted" style="margin-bottom:0">After you connect: Status, <b>Google Session Management</b> (session status, Pair PC, Re-authenticate Google, history), testers, rotation, settings and the audit log.</p>
   </div>
 
   <div id="app" hidden>
@@ -65,6 +66,24 @@
       <p id="automation"></p>
       <div class="bar"><i id="capbar" style="width:0"></i></div>
       <div class="grid" id="stats" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card" id="gs">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Google Session Management</h2>
+        <div class="row">
+          <button class="primary" id="gsReauth">Re-authenticate Google</button>
+          <button id="gsCancel">Cancel</button>
+          <button id="gsPair">Pair PC</button>
+          <button class="danger" id="gsRevoke">Revoke PC</button>
+        </div>
+      </div>
+      <p id="gsInfo" style="margin:10px 0"></p>
+      <div class="grid" id="gsStats"></div>
+      <p id="gsPairBox" class="warn" hidden></p>
+      <p class="muted" style="margin-bottom:0">Re-authentication happens only on your paired PC: Chrome opens there with the Afreet profile and you sign in on Google's own page (2-Step Verification included). Close that Chrome window when the Testers page is open. This page never asks for a Google password and never receives cookies or sessions. On the PC, keep <code>npm run agent</code> running in <code>automation/internal-testing</code>.</p>
+      <h2 style="margin-top:16px">Re-authentication history</h2>
+      <table><thead><tr><th>When</th><th>Who</th><th>Event</th><th class="hide-sm">Detail</th></tr></thead><tbody id="gsHist"></tbody></table>
     </div>
 
     <div class="card">
@@ -252,7 +271,71 @@
       (r.unmanaged ? ' · plus ' + r.unmanaged + ' address(es) added by hand in Play Console' : '');
   }
 
-  async function refresh() { await Promise.all([loadStats(), loadRows(), loadRotation()]); }
+  // ---------------- Google Session Management (status, history, re-auth via the paired PC agent)
+  var JOB_TEXT = { requested: 'Waiting for your PC agent to pick it up…', claimed: 'PC agent is opening Chrome…',
+    awaiting_login: 'Chrome is open on your PC: sign in to Google there, open Internal testing > Testers, then close Chrome.',
+    verifying: 'Checking the account and updating the worker session…', succeeded: 'Re-authentication succeeded. Waiting requests are being retried.',
+    failed: 'Re-authentication failed', cancelled: 'Cancelled', expired: 'Timed out (PC agent offline or Chrome left open)' };
+  var JOB_ACTIVE = { requested: 1, claimed: 1, awaiting_login: 1, verifying: 1 };
+  var gsTimer = null, gsAgent = false;
+
+  // the workflow's schedule is "17,47 * * * *" (UTC); GitHub may start scheduled runs a few minutes late
+  function nextCheck() {
+    var d = new Date(); d.setUTCSeconds(0, 0);
+    var m = d.getUTCMinutes();
+    if (m < 17) d.setUTCMinutes(17); else if (m < 47) d.setUTCMinutes(47); else { d.setUTCHours(d.getUTCHours() + 1); d.setUTCMinutes(17); }
+    return d;
+  }
+
+  async function loadSession() {
+    var s = (await api({ action: 'session_status' })).session;
+    // CHECKING while a worker run holds the lock; works with the older server too (fields simply absent)
+    var st = s.checking ? ['CHECKING', 'warn'] : s.status === 'active' ? ['ACTIVE', ''] : s.status === 'expired' ? ['NEEDS_REAUTH', 'err']
+      : s.status === 'temporary_error' ? ['TEMPORARY_ERROR', 'warn'] : ['UNKNOWN', 'warn'];
+    var info = $('gsInfo'); info.textContent = '';
+    var b = el('b', 'Session: ' + st[0], st[1]); info.appendChild(b);
+    if (s.waiting_for_reauth) info.appendChild(el('span', ' · scheduled runs are waiting for a re-authentication (requests stay queued)', 'muted'));
+    if (s.incident) info.appendChild(el('span', ' · down since ' + fmt(s.incident.opened_at) + ', ' + s.incident.failures + ' failed run(s), ' + s.incident.notify_count + ' alert email(s)', 'muted'));
+    if (s.job) {
+      var jt = JOB_TEXT[s.job.status] || s.job.status;
+      if (s.job.status === 'failed' && s.job.result_code) jt += ': ' + s.job.result_code.replace(/_/g, ' ');
+      info.appendChild(el('br')); info.appendChild(el('span', 'Re-authentication: ' + jt, s.job.status === 'failed' || s.job.status === 'expired' ? 'err' : JOB_ACTIVE[s.job.status] ? 'warn' : 'muted'));
+    }
+    var g = $('gsStats'); g.textContent = '';
+    [['Last successful authentication check', fmt(s.last_success_at)],
+     ['Last health check', s.last_check_at ? fmt(s.last_check_at) + (s.last_check_result ? ' · ' + s.last_check_result : '') : '—'],
+     ['Next scheduled check (approx.)', nextCheck().toLocaleString()],
+     ['Session failure reason', s.last_failure_code ? s.last_failure_code.replace(/_/g, ' ') + ' · ' + fmt(s.last_failure_at) : '—'],
+     ['Consecutive failures', s.consecutive_failures == null ? '—' : s.consecutive_failures],
+     ['Last worker execution', fmt(s.last_worker_run_at)],
+     ['Last re-authentication', fmt(s.last_reauth_at)], ['Pending requests', s.pending],
+     ['PC agent', s.agent ? s.agent.label + (s.agent.online ? ' · online' : ' · offline (seen ' + fmt(s.agent.last_seen_at) + ')') : 'not paired']].forEach(function (p) {
+      var d = el('div', null, 'stat text'); d.appendChild(el('b', p[1])); d.appendChild(el('span', p[0])); g.appendChild(d);
+    });
+    var active = !!(s.job && JOB_ACTIVE[s.job.status]);
+    gsAgent = !!s.agent; $('gsReauth').disabled = active; $('gsCancel').hidden = !active;
+    $('gsReauth').title = s.agent ? '' : 'Pair your PC first';
+    clearTimeout(gsTimer);
+    if (active) gsTimer = setTimeout(function () { loadSession().then(loadSessionHistory).catch(function () {}); }, 5000);
+  }
+
+  async function loadSessionHistory() {
+    var hst = (await api({ action: 'session_history', limit: 50 })).history;
+    var tb = $('gsHist'); tb.textContent = '';
+    (hst.events || []).forEach(function (a) {
+      var tr = el('tr');
+      tr.appendChild(el('td', fmt(a.at))); tr.appendChild(el('td', a.actor)); tr.appendChild(el('td', a.event.replace(/_/g, ' ')));
+      tr.appendChild(el('td', JSON.stringify(a.detail), 'muted hide-sm')); tb.appendChild(tr);
+    });
+    if (!(hst.events || []).length) { var tr = el('tr'); var td = el('td', 'No session events yet', 'muted'); td.colSpan = 4; tr.appendChild(td); tb.appendChild(tr); }
+  }
+
+  async function refreshSession() {
+    try { await loadSession(); await loadSessionHistory(); }
+    catch (e) { $('gsInfo').textContent = 'Session status unavailable: ' + e.message; }
+  }
+
+  async function refresh() { await Promise.all([loadStats(), loadRows(), loadRotation(), refreshSession()]); }
 
   async function start() {
     try { await refresh(); $('login').hidden = true; $('app').hidden = false; msg(''); loadAudit(null).catch(function () {}); }
@@ -281,6 +364,29 @@
     var n = function (id) { var v = $(id).value.trim(); return v === '' ? undefined : Number(v); };
     try { await api({ action: 'settings', capacity: n('setCap'), expiry_days: n('setExp'), max_attempts: n('setAtt') }); msg('Settings saved'); await refresh(); }
     catch (e) { msg('Settings not saved: ' + e.message, 'err'); }
+  };
+  $('gsReauth').onclick = async function () {
+    if (!gsAgent) { msg('No PC is paired yet: click Pair PC first, then run the agent on your PC (npm run agent).', 'err'); return; }
+    try { var r = await api({ action: 'reauth_request' }); msg(r.job.created ? 'Re-authentication requested: Chrome will open on your PC' : 'A re-authentication is already in progress'); await refreshSession(); }
+    catch (e) { msg('Re-authentication not requested: ' + e.message, 'err'); }
+  };
+  $('gsCancel').onclick = async function () {
+    try { await api({ action: 'reauth_cancel' }); msg('Re-authentication cancelled'); await refreshSession(); }
+    catch (e) { msg(e.message, 'err'); }
+  };
+  $('gsPair').onclick = async function () {
+    if (!confirm('Create a one-time pairing code for your PC? Pairing a PC replaces any PC paired before.')) return;
+    try {
+      var r = await api({ action: 'agent_pair_start' });
+      var box = $('gsPairBox'); box.hidden = false;
+      box.textContent = 'On your PC, in automation/internal-testing, run:  npm run agent:pair -- ' + r.code + '   (valid until ' + fmt(r.expires_at) + ', once). Then start: npm run agent';
+      setTimeout(function () { box.hidden = true; box.textContent = ''; }, 10 * 60 * 1000);
+    } catch (e) { msg('Pairing code not created: ' + e.message, 'err'); }
+  };
+  $('gsRevoke').onclick = async function () {
+    if (!confirm('Revoke the paired PC? It can no longer re-authenticate until it is paired again.')) return;
+    try { await api({ action: 'agent_revoke' }); msg('PC revoked'); await refreshSession(); }
+    catch (e) { msg(e.message, 'err'); }
   };
 
   if (endpoint && token) start(); else showLogin();

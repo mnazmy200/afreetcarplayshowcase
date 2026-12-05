@@ -47,7 +47,7 @@ GitHub Actions "Internal Testing sync" ─► internal-testing-worker (lock, cla
 
 | Dashboard / workflow says | Do this |
 |---|---|
-| `needs_reauth` | Follow `renew-session.md` (sign in by hand in a separate Chrome profile, export, update `PLAY_CONSOLE_STORAGE_STATE`). Requests waited in the queue and continue automatically. |
+| `needs_reauth` | You get one alert email. Admin Panel > Google Session Management > **Re-authenticate Google** (paired PC agent, see `session-management.md`). Manual fallback: `renew-session.md`. Requests wait in the queue and continue automatically. |
 | `ui_changed` | Google changed Play Console. Run a headed dry run locally and fix the selectors in `src/play_console.ts` (`SEL`). |
 | `list_integrity` | Check the list in Play Console by hand. Restore any missing address, then run the workflow again. |
 | failed requests | They retry automatically with back-off (5, 10, 20 min… up to 6 h, 5 attempts). After that, use **Retry** in the dashboard. |

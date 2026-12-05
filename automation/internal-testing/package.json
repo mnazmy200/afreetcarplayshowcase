@@ -8,7 +8,11 @@
     "test": "node --test \"test/*.test.ts\"",
     "run": "node src/main.ts run",
     "dry-run": "node src/main.ts dry-run",
-    "login": "node src/main.ts login"
+    "login": "node src/main.ts login",
+    "export-profile": "node src/main.ts export-profile",
+    "agent": "node src/agent.ts run",
+    "agent:pair": "node src/agent.ts pair",
+    "agent:unpair": "node src/agent.ts unpair"
   },
   "dependencies": {
     "playwright": "1.65.2"

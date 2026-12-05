@@ -52,8 +52,8 @@ test("workflow: the 30-minute schedule fallback is still configured", { skip }, 
   assert.match(yml(), /\n  schedule:\n    - cron: "17,47 \* \* \* \*"/);
 });
 
-test("workflow: manual/API dispatch exists with mode dry-run (default) or run", { skip }, () => {
-  assert.match(yml(), /\n  workflow_dispatch:\n    inputs:\n      mode:[\s\S]*?options: \[dry-run, run\]\n\s+default: dry-run/);
+test("workflow: manual/API dispatch exists with mode dry-run (default), run or health", { skip }, () => {
+  assert.match(yml(), /\n  workflow_dispatch:\n    inputs:\n      mode:[\s\S]*?options: \[dry-run, run, health\]\n\s+default: dry-run/);
 });
 
 test("workflow: one run at a time, never cancelling a run in progress", { skip }, () => {
@@ -81,4 +81,9 @@ test("gate: mode=run with live mode on starts the worker in run mode", { skip },
 
 test("gate: dry-run is allowed with live mode off (read-only)", { skip }, () => {
   assert.deepEqual(gate("dry-run", undefined), { code: 0, nodeArgs: "src/main.ts dry-run" });
+});
+
+test("gate: health (read-only session check) is allowed with live mode off, and offered as a manual mode", { skip }, () => {
+  assert.deepEqual(gate("health", undefined), { code: 0, nodeArgs: "src/main.ts health" });
+  assert.match(yml(), /options: \[dry-run, run, health\]/);
 });

@@ -1,6 +1,7 @@
 // Entry point.
 //   node src/main.ts run       normal run (GitHub Actions)
 //   node src/main.ts dry-run   opens Play Console, reads the list, plans, changes NOTHING (claimed work is requeued)
+//   node src/main.ts health    read-only Google session check only (no tester changes); also part of every `run`
 //   node src/main.ts login     LOCAL ONLY: sign in as the dedicated account and save the session for the GitHub secret
 //
 // Environment (GitHub Secrets in CI):
@@ -15,6 +16,8 @@ import { join } from "node:path";
 import { httpApi } from "./api.ts";
 import { openPlayConsoleList, validateTestersUrl } from "./play_console.ts";
 import { redact } from "./plan.ts";
+import { checkPlayConsoleSession, runCycle, sessionFingerprint } from "./health.ts";
+import { checkProfile } from "./profile.ts";
 import { runOnce } from "./run.ts";
 
 const mode = process.argv[2] ?? "run";
@@ -87,78 +90,46 @@ async function login() {
 }
 
 /**
- * LOCAL ONLY. Reads a Chrome profile that the person signed in to by hand (plain Chrome, no automation),
- * checks it is the expected account on the Internal testing > Testers page, and saves that one profile's
+ * LOCAL ONLY. Checks the hand-signed-in Chrome profile (src/profile.ts) and saves that one profile's
  * session for the GitHub secret. The profile must contain only the dedicated account.
+ * (The PC agent, `npm run agent`, does the same without writing the session to disk.)
  */
 async function exportProfile() {
   if (process.env.CI) throw new Error("export-profile only runs on your own computer");
-  const expected = env("EXPECTED_ACCOUNT").toLowerCase();
-  const profile = env("PROFILE_DIR");
-  const url = env("PLAY_CONSOLE_TESTERS_URL");
-  if (!expected || !profile || !validateTestersUrl(url)) throw new Error("set EXPECTED_ACCOUNT, PROFILE_DIR and PLAY_CONSOLE_TESTERS_URL");
-  const { chromium } = await import("playwright");
-  const context = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: true, locale: "en-US" });
-  const report: Record<string, unknown> = { session_saved: false };
-  try {
-    const page = context.pages()[0] ?? await context.newPage();
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
-    await page.waitForTimeout(3000);
-    const u = new URL(page.url());
-    const html = (await page.content()).toLowerCase();
-    const text = (await page.locator("body").innerText().catch(() => "")).toLowerCase();
-    report.signed_in = u.hostname === "play.google.com";
-    report.page = u.hostname + u.pathname.replace(/\d+/g, "N");
-    report.account_ok = html.includes(expected);
-    report.permission_wall = /you don.t have (permission|access)|request access|access denied/.test(text);
-    report.internal_testing_page = text.includes("internal testing");
-    report.list_name_seen = env("PLAY_INTERNAL_LIST_NAME") ? text.includes(env("PLAY_INTERNAL_LIST_NAME").toLowerCase()) : null;
-    // other Google accounts signed in to this profile would be exported too: refuse.
-    // Slot /u/0/ must be the expected account and slot /u/1/ must not exist (Google redirects it to /u/0/).
-    const acct = await context.newPage();
-    const visit = async (to: string) => {
-      await acct.goto(to, { waitUntil: "domcontentloaded", timeout: 45_000 }).catch(() => null);
-      await acct.waitForTimeout(2500);
-      return { url: new URL(acct.url()), html: (await acct.content()).toLowerCase() };
-    };
-    const s0 = await visit("https://myaccount.google.com/u/0/?hl=en");
-    const s1 = await visit("https://myaccount.google.com/u/1/?hl=en");
-    await acct.close();
-    const slot0Ok = s0.url.hostname === "myaccount.google.com" && s0.html.includes(expected);
-    const slot1Exists = s1.url.hostname === "myaccount.google.com" && !/^\/u\/0(\/|$)/.test(s1.url.pathname);
-    report.only_expected_account = slot0Ok && !slot1Exists;
-    report.other_accounts_in_profile = slot1Exists ? "yes" : 0;
-    if (!report.only_expected_account) report.account_ok = false;
-    if (!report.signed_in || !report.account_ok || report.permission_wall) {
-      console.log(JSON.stringify(report));
-      process.exitCode = 3;
-      return;
-    }
-    const state = JSON.stringify(await context.storageState());
-    writeFileSync(join(homedir(), "afreet-play-session.b64"), Buffer.from(state).toString("base64"), { mode: 0o600 });
-    writeFileSync(join(homedir(), "afreet-play-testers-url.txt"), `${u.origin}${u.pathname}`, { mode: 0o600 });
-    report.session_saved = true;
+  const r = await checkProfile({
+    profileDir: env("PROFILE_DIR"), testersUrl: env("PLAY_CONSOLE_TESTERS_URL"),
+    expectedAccount: env("EXPECTED_ACCOUNT"), listName: env("PLAY_INTERNAL_LIST_NAME"),
+  });
+  const report = { ...r.checks, page: r.page, session_saved: false };
+  if (!r.ok || !r.state) {
     console.log(JSON.stringify(report));
-  } finally {
-    await context.close().catch(() => {});
+    process.exitCode = 3;
+    return;
   }
+  writeFileSync(join(homedir(), "afreet-play-session.b64"), Buffer.from(r.state).toString("base64"), { mode: 0o600 });
+  writeFileSync(join(homedir(), "afreet-play-testers-url.txt"), r.testersUrl ?? "", { mode: 0o600 });
+  report.session_saved = true;
+  console.log(JSON.stringify(report));
 }
 
 async function main(): Promise<number> {
   if (mode === "login") { await login(); return Number(process.exitCode ?? 0); }
   if (mode === "export-profile") { await exportProfile(); return Number(process.exitCode ?? 0); }
-  if (mode !== "run" && mode !== "dry-run") { console.error("usage: node src/main.ts run|dry-run|login|export-profile"); return 64; }
+  if (mode !== "run" && mode !== "dry-run" && mode !== "health") { console.error("usage: node src/main.ts run|dry-run|health|login|export-profile"); return 64; }
 
-  const missing = ["INTERNAL_TESTING_WORKER_URL", "INTERNAL_TESTING_WORKER_TOKEN", "PLAY_CONSOLE_TESTERS_URL", "PLAY_INTERNAL_LIST_NAME", "PLAY_CONSOLE_STORAGE_STATE"]
-    .filter((k) => !env(k));
+  const needed = mode === "health"
+    ? ["INTERNAL_TESTING_WORKER_URL", "INTERNAL_TESTING_WORKER_TOKEN", "PLAY_CONSOLE_TESTERS_URL", "PLAY_CONSOLE_STORAGE_STATE"]
+    : ["INTERNAL_TESTING_WORKER_URL", "INTERNAL_TESTING_WORKER_TOKEN", "PLAY_CONSOLE_TESTERS_URL", "PLAY_INTERNAL_LIST_NAME", "PLAY_CONSOLE_STORAGE_STATE"];
+  const missing = needed.filter((k) => !env(k));
   if (missing.length) { log("config_missing", { missing }); return 1; }
 
   const runId = `gh-${env("GITHUB_RUN_ID") || "local"}-${env("GITHUB_RUN_ATTEMPT") || Date.now()}`;
-  const outcome = await runOnce({
+  const fingerprint = sessionFingerprint(env("PLAY_CONSOLE_STORAGE_STATE"));
+  const api = httpApi(env("INTERNAL_TESTING_WORKER_URL"), env("INTERNAL_TESTING_WORKER_TOKEN"), fetch, fingerprint);
+  const runWork = () => runOnce({
     runId,
     dryRun: mode === "dry-run",
-    api: httpApi(env("INTERNAL_TESTING_WORKER_URL"), env("INTERNAL_TESTING_WORKER_TOKEN")),
+    api,
     openList: () => openPlayConsoleList({
       testersUrl: env("PLAY_CONSOLE_TESTERS_URL"),
       listName: env("PLAY_INTERNAL_LIST_NAME"),
@@ -168,10 +139,17 @@ async function main(): Promise<number> {
     }),
     log,
   });
+  // dry-run stays exactly as before (reads and plans, reports nothing); run and health also monitor the session
+  const outcome = mode === "dry-run" ? await runWork() : await runCycle({
+    api, fingerprint, runWork, log, healthOnly: mode === "health",
+    check: () => checkPlayConsoleSession({ testersUrl: env("PLAY_CONSOLE_TESTERS_URL"), storageStateB64: env("PLAY_CONSOLE_STORAGE_STATE") }),
+  });
   log("outcome", outcome);
   if (outcome.exitCode === 2) {
     console.log(`::error title=Internal Testing needs attention::${outcome.status === "needs_reauth"
-      ? "Google asked to sign in again. Run `node src/main.ts login` on your PC and update the PLAY_CONSOLE_STORAGE_STATE secret."
+      ? "Google asked to sign in again. Waiting requests are kept, and later runs wait quietly until you re-authenticate: Admin Panel > Google Session Management > Re-authenticate Google (the paired PC agent must be running: npm run agent)."
+      : outcome.status === "permission_wall"
+      ? "Play Console refused the Testers page for this account (permission). Check the account's Play Console permissions."
       : "Play Console did not look as expected. Run `node src/main.ts dry-run` locally with HEADED=1 and fix the selectors in src/play_console.ts."}`);
   }
   return outcome.exitCode;
