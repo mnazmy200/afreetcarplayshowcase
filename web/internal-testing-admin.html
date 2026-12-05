@@ -78,10 +78,19 @@
           <button class="danger" id="gsRevoke">Revoke PC</button>
         </div>
       </div>
+      <div class="row" style="margin-top:10px">
+        <b>PC agent:</b>
+        <button type="button" id="agStart">Start PC agent</button>
+        <button type="button" id="agStop">Stop PC agent</button>
+        <button type="button" id="agRestart">Restart PC agent</button>
+      </div>
       <p id="gsInfo" style="margin:10px 0"></p>
       <div class="grid" id="gsStats"></div>
       <p id="gsPairBox" class="warn" hidden></p>
-      <p class="muted" style="margin-bottom:0">Re-authentication happens only on your paired PC: Chrome opens there with the Afreet profile and you sign in on Google's own page (2-Step Verification included). Close that Chrome window when the Testers page is open. This page never asks for a Google password and never receives cookies or sessions. On the PC, keep <code>npm run agent</code> running in <code>automation/internal-testing</code>.</p>
+      <p class="muted" style="margin-bottom:0">Re-authentication happens only on your paired PC: Chrome opens there with the Afreet profile and you sign in on Google's own page (2-Step Verification included). Close that Chrome window when the Testers page is open. This page never asks for a Google password and never receives cookies or sessions. The PC agent runs in the background as a Windows scheduled task: it starts at log-on and restarts itself after a crash.</p>
+      <p class="muted" style="margin-bottom:0">The Start / Stop / Restart buttons work only in a browser on the paired PC (your browser asks once to open "Afreet PC agent"). One-time install on that PC:<br>
+        <code>powershell -ExecutionPolicy Bypass -File C:\Users\moham\StudioProjects\afreetcarplayshowcase\automation\internal-testing\agent-control.ps1 install</code><br>
+        Agent status comes from its heartbeat (it contacts the server every 15 seconds), so after Stop it shows Stopped within about 2 minutes.</p>
       <h2 style="margin-top:16px">Re-authentication history</h2>
       <table><thead><tr><th>When</th><th>Who</th><th>Event</th><th class="hide-sm">Detail</th></tr></thead><tbody id="gsHist"></tbody></table>
     </div>
@@ -277,7 +286,28 @@
     verifying: 'Checking the account and updating the worker session…', succeeded: 'Re-authentication succeeded. Waiting requests are being retried.',
     failed: 'Re-authentication failed', cancelled: 'Cancelled', expired: 'Timed out (PC agent offline or Chrome left open)' };
   var JOB_ACTIVE = { requested: 1, claimed: 1, awaiting_login: 1, verifying: 1 };
-  var gsTimer = null, gsAgent = false;
+  var gsTimer = null, gsAgent = false, lastAgentError = '', agTimers = [];
+  var AGENT_ERR = { reauth_failed: 1, reauth_expired: 1, reauth_did_not_hold: 1, agent_pair_rejected: 1 };
+  function a2text(a) {
+    var d = a.detail || {}, code = d.code || d.result_code || d.reason || '';
+    return a.event.replace(/_/g, ' ') + (code ? ': ' + String(code).replace(/_/g, ' ') : '') + ' · ' + fmt(a.at);
+  }
+  // Running = heartbeat (agent poll, every 15 s) seen in the last 2 minutes. Error = a re-authentication is
+  // waiting but the agent is silent, or the last re-authentication failed. The browser cannot see the PC itself.
+  function agentStatus(s) {
+    if (!s.agent) return 'Not paired';
+    var waiting = s.job && (s.job.status === 'requested');
+    var failed = s.job && (s.job.status === 'failed' || s.job.status === 'expired');
+    if (s.agent.online) return failed ? 'Running · last re-authentication failed' : 'Running';
+    return waiting ? 'Error · stopped while a re-authentication waits' : 'Stopped';
+  }
+  // the afreet-agent: link is handled by agent-control.ps1 on the paired PC (start | stop | restart only)
+  function agentLink(act) {
+    location.href = 'afreet-agent:' + act;
+    msg('Sent ' + act + ' to the PC agent. Status refreshes in 20 s' + (act === 'stop' ? ' (Stopped shows within about 2 minutes)' : '') + '.');
+    agTimers.forEach(clearTimeout);
+    agTimers = [20000, 60000, 150000].map(function (ms) { return setTimeout(function () { refreshSession(); }, ms); });
+  }
 
   // the workflow's schedule is "17,47 * * * *" (UTC); GitHub may start scheduled runs a few minutes late
   function nextCheck() {
@@ -309,8 +339,11 @@
      ['Consecutive failures', s.consecutive_failures == null ? '—' : s.consecutive_failures],
      ['Last worker execution', fmt(s.last_worker_run_at)],
      ['Last re-authentication', fmt(s.last_reauth_at)], ['Pending requests', s.pending],
-     ['PC agent', s.agent ? s.agent.label + (s.agent.online ? ' · online' : ' · offline (seen ' + fmt(s.agent.last_seen_at) + ')') : 'not paired']].forEach(function (p) {
+     ['PC agent', s.agent ? s.agent.label + (s.agent.online ? ' · online' : ' · offline (seen ' + fmt(s.agent.last_seen_at) + ')') : 'not paired'],
+     ['Agent status', agentStatus(s)], ['Last successful communication', s.agent ? fmt(s.agent.last_seen_at) : '—'],
+     ['Last error', lastAgentError || '—']].forEach(function (p) {
       var d = el('div', null, 'stat text'); d.appendChild(el('b', p[1])); d.appendChild(el('span', p[0])); g.appendChild(d);
+      if (p[0] === 'Last error') d.id = 'agLastError';
     });
     var active = !!(s.job && JOB_ACTIVE[s.job.status]);
     gsAgent = !!s.agent; $('gsReauth').disabled = active; $('gsCancel').hidden = !active;
@@ -322,6 +355,9 @@
   async function loadSessionHistory() {
     var hst = (await api({ action: 'session_history', limit: 50 })).history;
     var tb = $('gsHist'); tb.textContent = '';
+    var bad = (hst.events || []).filter(function (a) { return AGENT_ERR[a.event]; })[0];
+    lastAgentError = bad ? a2text(bad) : '';
+    var le = $('agLastError'); if (le) le.firstChild.textContent = lastAgentError || '—';
     (hst.events || []).forEach(function (a) {
       var tr = el('tr');
       tr.appendChild(el('td', fmt(a.at))); tr.appendChild(el('td', a.actor)); tr.appendChild(el('td', a.event.replace(/_/g, ' ')));
@@ -366,10 +402,13 @@
     catch (e) { msg('Settings not saved: ' + e.message, 'err'); }
   };
   $('gsReauth').onclick = async function () {
-    if (!gsAgent) { msg('No PC is paired yet: click Pair PC first, then run the agent on your PC (npm run agent).', 'err'); return; }
+    if (!gsAgent) { msg('No PC is paired yet: click Pair PC first, then press Start PC agent.', 'err'); return; }
     try { var r = await api({ action: 'reauth_request' }); msg(r.job.created ? 'Re-authentication requested: Chrome will open on your PC' : 'A re-authentication is already in progress'); await refreshSession(); }
     catch (e) { msg('Re-authentication not requested: ' + e.message, 'err'); }
   };
+  $('agStart').onclick = function () { agentLink('start'); };
+  $('agStop').onclick = function () { if (confirm('Stop the PC agent? Re-authentication requests will wait until it is started again.')) agentLink('stop'); };
+  $('agRestart').onclick = function () { agentLink('restart'); };
   $('gsCancel').onclick = async function () {
     try { await api({ action: 'reauth_cancel' }); msg('Re-authentication cancelled'); await refreshSession(); }
     catch (e) { msg(e.message, 'err'); }
@@ -379,7 +418,7 @@
     try {
       var r = await api({ action: 'agent_pair_start' });
       var box = $('gsPairBox'); box.hidden = false;
-      box.textContent = 'On your PC, in automation/internal-testing, run:  npm run agent:pair -- ' + r.code + '   (valid until ' + fmt(r.expires_at) + ', once). Then start: npm run agent';
+      box.textContent = 'On your PC, in automation/internal-testing, run:  npm run agent:pair -- ' + r.code + '   (valid until ' + fmt(r.expires_at) + ', once). Then press Start PC agent (after the one-time agent-control.ps1 install)';
       setTimeout(function () { box.hidden = true; box.textContent = ''; }, 10 * 60 * 1000);
     } catch (e) { msg('Pairing code not created: ' + e.message, 'err'); }
   };

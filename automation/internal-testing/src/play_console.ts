@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AutomationError, type TesterList } from "./run.ts";
-import { norm } from "./plan.ts";
+import { norm, redact } from "./plan.ts";
 
 export const SEL = {
   editListButton: /edit/i,                                  // pencil button on the email list's row
@@ -27,6 +27,7 @@ export const SEL = {
   editorHeading: /^\s*edit email list\s*$/i,
   confirmHeading: /^\s*save changes to email list\?\s*$/i,   // second dialog that appears after "Save changes"
   confirmSave: /^\s*save\s*$/i,                             // its confirm button (the other is "Cancel")
+  errorText: '[role="alert"], mat-error, .mat-mdc-form-field-error, material-snackbar-panel, [role="status"]', // only read for diagnostics
   authWallText: /verify it.s you|2-step verification|confirm it.s you|unusual activity|sign in to continue|choose an account|couldn.t sign you in/i,
 } as const;
 
@@ -235,7 +236,13 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
         await page.getByRole("heading", { name: SEL.editorHeading }).first().waitFor({ state: "hidden", timeout: 30_000 });
       } catch {
         await checkAuth();
-        await fail("ui_changed", "saving the email list did not complete");
+        // say which step hung and what Play Console itself said (addresses masked; no screenshots in CI)
+        const confirmOpen = await confirmHeading.first().isVisible().catch(() => false);
+        const editorOpen = await page.getByRole("heading", { name: SEL.editorHeading }).first().isVisible().catch(() => false);
+        const said = await page.locator(SEL.errorText).allInnerTexts().catch(() => [] as string[]);
+        const text = redact(said.map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean).join(" | ")).slice(0, 300);
+        await fail("ui_changed", `saving the email list did not complete (${confirmOpen ? "confirmation still open" : editorOpen ? "editor still open" : "dialogs closed late"}` +
+          `${text ? `; Play Console says: ${text}` : "; no error text shown"})`);
       }
       await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
     },

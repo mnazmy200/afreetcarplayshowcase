@@ -40,8 +40,26 @@ $env:EXPECTED_ACCOUNT = "<dedicated Google account>"
 $env:PLAY_INTERNAL_LIST_NAME = "Afreet-Internal-Testers"
 # Admin Panel > Pair PC shows a one-time code (10 minutes):
 npm run agent:pair -- XXXXX-XXXXX
-npm run agent                        # leave it running (or start it with Task Scheduler at log-on)
+powershell -ExecutionPolicy Bypass -File .\agent-control.ps1 install   # background task + Admin Panel buttons
 ```
+
+### Keeping the agent running (`agent-control.ps1`)
+
+`install` registers the scheduled task **Afreet PC agent** for your Windows user (no administrator rights). It runs
+in your desktop session (Chrome must be able to open), starts at log-on, and has a 5-minute watchdog trigger. The
+task runs a supervisor that keeps exactly one `node src/agent.ts run` alive. After an unexpected exit it restarts the agent in
+5 s, then waits twice as long after each further crash (up to 5 min). An agent started some other way (e.g. `npm run agent` in a terminal) is
+left alone and taken over when it exits. `install` also registers the `afreet-agent:` link behind the Admin
+Panel's **Start / Stop / Restart PC agent** buttons (it accepts only those three words).
+
+```powershell
+.\agent-control.ps1 status | start | stop | restart
+.\agent-control.ps1 uninstall     # stops it, removes task + link; keeps pairing, config, profile, logs
+```
+
+Logs: `%USERPROFILE%\.afreet-agent\logs\agent-YYYYMMDD.log` (agent output, already redacted) and
+`control-YYYYMMDD.log` (start/stop/exit events), kept 14 days. The Admin Panel's Running/Stopped comes from the
+agent's own poll (every 15 s updates `last_seen_at`; online = seen in the last 2 minutes).
 
 ## Security
 
