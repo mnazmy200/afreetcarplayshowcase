@@ -60,6 +60,14 @@ class Offer {
   static const lifetime = 999;
   static const trialHours = 24; // the app's free trial
 
+  /// Original prices, shown struck through next to the discounted prices above.
+  static const wasMonthly = 199;
+  static const wasYearly = 999;
+  static const wasLifetime = 1999;
+
+  /// Percent off, rounded: 1999 -> 999 is 50.
+  static int off(int was, int now) => ((was - now) * 100 / was).round();
+
   /// "999 EGP" / "999 جنيه"
   static String money(int v, String lang) => lang == 'ar' ? '$v جنيه' : '$v EGP';
 
@@ -75,6 +83,8 @@ enum Plan { month, year, lifetime }
 
 extension PlanX on Plan {
   int get price => switch (this) { Plan.month => Offer.monthly, Plan.year => Offer.yearly, Plan.lifetime => Offer.lifetime };
+  int get was => switch (this) { Plan.month => Offer.wasMonthly, Plan.year => Offer.wasYearly, Plan.lifetime => Offer.wasLifetime };
+  int get off => Offer.off(was, price);
   String get id => switch (this) { Plan.month => 'month', Plan.year => 'year', Plan.lifetime => 'life' };
 }
 

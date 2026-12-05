@@ -49,6 +49,18 @@ void main() {
     expect(whatsappPlanUrl('ar', plan: 'مدى الحياة', price: '999 جنيه'), link);
   });
 
+  test('discounts: original prices are higher and the percent off is right', () {
+    expect([for (final p in Plan.values) p.was], [199, 999, 1999]);
+    expect([for (final p in Plan.values) p.off], [50, 50, 50]);
+  });
+
+  testWidgets('every plan shows its struck-through original price', (tester) async {
+    await openPricing(tester);
+    expect(find.byKey(const ValueKey('was-life')), findsOneWidget);
+    expect(find.text('1999 EGP'), findsWidgets);
+    expect(find.text('50% OFF'), findsWidgets);
+  });
+
   test('prices come from Offer', () {
     expect([Offer.monthly, Offer.yearly, Offer.lifetime], [99, 499, 999]);
     expect(Offer.money(999, 'en'), '999 EGP');

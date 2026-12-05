@@ -112,6 +112,15 @@ class _PlanCard extends StatelessWidget {
           if (best) Pill(s['best'], icon: Icons.star_rounded, color: Brand.gold),
         ]),
         const SizedBox(height: 18),
+        Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(
+            Offer.money(plan.was, s.lang),
+            key: ValueKey('was-${plan.id}'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Brand.text3, decoration: TextDecoration.lineThrough, decorationColor: Brand.red, decorationThickness: 2),
+          ),
+          Pill(s.lang == 'ar' ? 'خصم ${plan.off}%' : '${plan.off}% OFF', color: Brand.red),
+        ]),
+        const SizedBox(height: 6),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
