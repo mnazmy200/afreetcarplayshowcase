@@ -97,7 +97,7 @@ The session goes only from the phone to GitHub. It never goes to Supabase, and t
 
 ### One-time setup
 
-1. Build the add-on: `cd mobile-reauth; C:\Windows\System32\tar.exe -a -c -f ..\dist\afreet-reauth.xpi manifest.json background.js app.html app.js lib.js vendor`
+1. Build the add-on: `cd mobile-reauth; C:\Windows\System32\tar.exe --format zip -c -f ..\dist\afreet-reauth.xpi manifest.json background.js app.html app.js lib.js vendor`
    and copy `dist\afreet-reauth.xpi` to the phone.
 2. Install **Firefox Nightly** from the Play Store. Use it only for the dedicated account, so your personal
    Google account is never in it.
