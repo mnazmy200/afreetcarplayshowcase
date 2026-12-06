@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AFREET Google re-auth</title>
+<style>
+  :root { color-scheme: light dark; --accent: #e0a100; }
+  body { font: 16px/1.45 system-ui, sans-serif; margin: 0; padding: 16px; max-width: 560px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; opacity: .75; font-size: 14px; }
+  .step { border: 1px solid #8884; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .step b { display: block; margin-bottom: 6px; }
+  button { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; border: 0; background: var(--accent); color: #000; font-weight: 600; }
+  button.secondary { background: #8883; color: inherit; font-weight: 500; margin-top: 8px; }
+  button:disabled { opacity: .5; }
+  label { display: block; font-size: 13px; margin: 10px 0 4px; opacity: .8; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; font-size: 15px; border-radius: 8px; border: 1px solid #8886; background: transparent; color: inherit; }
+  ul#status { list-style: none; padding: 0; margin: 12px 0 0; font-size: 14px; }
+  ul#status li { padding: 6px 0; border-bottom: 1px solid #8882; }
+  li.ok { color: #2e9d4f; } li.err { color: #d33; font-weight: 600; }
+  details summary { cursor: pointer; font-weight: 600; }
+  small { opacity: .7; }
+  a#runs { display: block; margin-top: 10px; }
+</style>
+</head>
+<body>
+  <h1>AFREET Google re-auth</h1>
+  <p class="sub">Fixes an expired Internal Testing Google session from this phone. You sign in on Google's own page; this add-on never sees your password.</p>
+
+  <div class="step">
+    <b>1. Sign in to Google</b>
+    <small>Opens Play Console → Internal testing → Testers. Sign in with the dedicated account only (including 2-Step Verification) until the Testers page shows, then come back here.</small>
+    <button id="open" style="margin-top:10px">Open Play Console sign-in</button>
+  </div>
+
+  <div class="step">
+    <b>2. Check &amp; send</b>
+    <small>Checks the account, saves the session to the GitHub secret (encrypted on this phone) and starts one run.</small>
+    <button id="send" style="margin-top:10px">Check &amp; send session</button>
+    <ul id="status"></ul>
+    <a id="runs" hidden target="_blank" rel="noopener">See the run on GitHub</a>
+  </div>
+
+  <details class="step">
+    <summary>Settings (one time)</summary>
+    <label for="expectedAccount">Dedicated Google account</label>
+    <input id="expectedAccount" type="email" autocomplete="off">
+    <label for="testersUrl">Play Console Internal testing → Testers URL</label>
+    <input id="testersUrl" type="url" autocomplete="off">
+    <label for="repo">GitHub repository</label>
+    <input id="repo" autocomplete="off">
+    <label for="ref">Branch</label>
+    <input id="ref" autocomplete="off">
+    <label for="githubTokenInput">GitHub fine-grained token (<span id="tokenState">not set</span>)</label>
+    <input id="githubTokenInput" type="password" autocomplete="off" placeholder="github_pat_… (leave empty to keep)">
+    <small>Only this repository. Permissions: Secrets read/write and Actions read/write. Stored only in this add-on on this phone.</small>
+    <button id="save" style="margin-top:12px">Save settings</button>
+    <button id="forget" class="secondary">Remove token from this phone</button>
+  </details>
+
+  <script src="vendor/nacl-fast.min.js"></script>
+  <script src="vendor/blake2b.js"></script>
+  <script src="lib.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

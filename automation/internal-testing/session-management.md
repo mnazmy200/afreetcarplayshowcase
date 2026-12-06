@@ -85,3 +85,33 @@ agent's own poll (every 15 s updates `last_seen_at`; online = seen in the last 2
    - Optional: `INTERNAL_TESTING_ADMIN_PAGE_URL` (default `https://afreet.pages.dev/internal-testing-admin.html`).
    - The agent function uses the existing `INTERNAL_TESTING_SIGNING_SECRET` and the optional `GITHUB_DISPATCH_TOKEN`.
 5. Publish the updated `web/internal-testing-admin.html`.
+
+## Re-authenticate from your phone only (no PC)
+
+`mobile-reauth/` is a small Firefox for Android add-on. Firefox is a real browser, so Google's normal sign-in,
+2FA and CAPTCHA work, and you type your password only on Google's own page. The add-on then reads Firefox's
+google.com cookies and encrypts them **on the phone** with the repo's public key (libsodium sealed box, the same
+as `gh secret set`). It writes `PLAY_CONSOLE_STORAGE_STATE` through the GitHub API and starts one
+`internal-testing.yml` run. When that run reads the Play list, the server marks the session ACTIVE as usual.
+The session goes only from the phone to GitHub. It never goes to Supabase, and the add-on never stores or shows it.
+
+### One-time setup
+
+1. Build the add-on: `cd mobile-reauth; C:\Windows\System32\tar.exe -a -c -f ..\dist\afreet-reauth.xpi manifest.json background.js app.html app.js lib.js vendor`
+   and copy `dist\afreet-reauth.xpi` to the phone.
+2. Install **Firefox Nightly** from the Play Store. Use it only for the dedicated account, so your personal
+   Google account is never in it.
+3. In Nightly, open `about:config` and set `xpinstall.signatures.required` to `false`. Then go to
+   Settings → About Firefox Nightly, tap the logo 5 times, and choose Settings → **Install extension from file** → the `.xpi`.
+4. Create a GitHub **fine-grained token**: only this repository; *Secrets: Read and write* and *Actions: Read and write*.
+5. Open the add-on (Firefox menu → Extensions → AFREET Google re-auth) → Settings: the dedicated account,
+   the Internal testing → Testers URL and the token → Save.
+
+### When the session expires (alert email)
+
+1. **Open Play Console sign-in** → sign in with the dedicated account until the Testers page shows.
+2. Return to the add-on tab → **Check & send session**. It refuses to send if any other Google account is
+   signed in, if the dedicated account is not the one signed in, or if Play Console still asks you to sign in.
+
+The token is stored in the add-on's local storage on the phone. To revoke it, tap "Remove token from this
+phone" or delete it on GitHub.
