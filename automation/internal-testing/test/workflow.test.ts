@@ -52,8 +52,8 @@ test("workflow: the 30-minute schedule fallback is still configured", { skip }, 
   assert.match(yml(), /\n  schedule:\n    - cron: "17,47 \* \* \* \*"/);
 });
 
-test("workflow: manual/API dispatch exists with mode dry-run (default), run or health", { skip }, () => {
-  assert.match(yml(), /\n  workflow_dispatch:\n    inputs:\n      mode:[\s\S]*?options: \[dry-run, run, health\]\n\s+default: dry-run/);
+test("workflow: manual/API dispatch exists with mode dry-run (default), run, health or probe", { skip }, () => {
+  assert.match(yml(), /\n  workflow_dispatch:\n    inputs:\n      mode:[\s\S]*?options: \[dry-run, run, health, probe\]\n\s+default: dry-run/);
 });
 
 test("workflow: one run at a time, never cancelling a run in progress", { skip }, () => {
@@ -85,5 +85,10 @@ test("gate: dry-run is allowed with live mode off (read-only)", { skip }, () => 
 
 test("gate: health (read-only session check) is allowed with live mode off, and offered as a manual mode", { skip }, () => {
   assert.deepEqual(gate("health", undefined), { code: 0, nodeArgs: "src/main.ts health" });
-  assert.match(yml(), /options: \[dry-run, run, health\]/);
+  assert.match(yml(), /options: \[dry-run, run, health, probe\]/);
+});
+
+test("gate: probe (phone add-on test session) is allowed with live mode off and gets its own test secret", { skip }, () => {
+  assert.deepEqual(gate("probe", undefined), { code: 0, nodeArgs: "src/main.ts probe" });
+  assert.match(yml(), /PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST: \$\{\{ secrets\.PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST \}\}/);
 });

@@ -27,9 +27,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "run = apply changes + session check; dry-run = read and plan only; health = read-only Google session check"
+        description: "run = apply changes + session check; dry-run = read and plan only; health = read-only Google session check; probe = test the phone add-on's test session (reports nothing)"
         type: choice
-        options: [dry-run, run, health]
+        options: [dry-run, run, health, probe]
         default: dry-run
 
 permissions:
@@ -72,6 +72,7 @@ jobs:
           PLAY_CONSOLE_TESTERS_URL: ${{ secrets.PLAY_CONSOLE_TESTERS_URL }}
           PLAY_INTERNAL_LIST_NAME: ${{ secrets.PLAY_INTERNAL_LIST_NAME }}
           PLAY_CONSOLE_STORAGE_STATE: ${{ secrets.PLAY_CONSOLE_STORAGE_STATE }}
+          PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST: ${{ secrets.PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST }}
         run: |
           if [ "$MODE" = "run" ] && [ "$LIVE" != "true" ]; then
             echo "::error title=Live mode is off::Set the repository variable INTERNAL_TESTING_LIVE=true to allow changes to the tester list."

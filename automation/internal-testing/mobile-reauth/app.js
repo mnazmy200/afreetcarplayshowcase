@@ -9,6 +9,8 @@
 "use strict";
 const R = globalThis.AfreetReauth;
 const SECRET = "PLAY_CONSOLE_STORAGE_STATE";
+// "Test only" writes here and starts a probe run: the live session, its status and alerts are untouched
+const TEST_SECRET = "PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST";
 const WORKFLOW = "internal-testing.yml";
 const MAX_SECRET_BYTES = 48 * 1024;
 const DEFAULTS = { repo: "mnazmy200/afreetcarplayshowcase", ref: "main", githubToken: "", expectedAccount: "", testersUrl: "" };
@@ -77,9 +79,10 @@ async function googleCookies() {
   }
 }
 
-async function checkAndSend() {
+async function checkAndSend(testOnly) {
+  const secret = testOnly ? TEST_SECRET : SECRET;
   statusEl.textContent = "";
-  $("send").disabled = true;
+  $("send").disabled = $("test").disabled = true;
   try {
     const s = await loadSettings();
     if (!s.githubToken || !s.expectedAccount || !s.testersUrl) throw new Error("Fill in and save Settings first");
@@ -108,18 +111,18 @@ async function checkAndSend() {
     say("Encrypting on this phone and saving the GitHub secret…");
     const key = await gh(s, "GET", "/actions/secrets/public-key");
     const sealed = R.sealedBox(nacl, blake2b, new TextEncoder().encode(b64), R.base64ToBytes(key.key));
-    await gh(s, "PUT", `/actions/secrets/${SECRET}`, { encrypted_value: R.bytesToBase64(sealed), key_id: key.key_id });
-    say(`${SECRET} updated ✓`, "ok");
+    await gh(s, "PUT", `/actions/secrets/${secret}`, { encrypted_value: R.bytesToBase64(sealed), key_id: key.key_id });
+    say(`${secret} updated ✓`, "ok");
 
-    say("Starting one Internal Testing run…");
-    await gh(s, "POST", `/actions/workflows/${WORKFLOW}/dispatches`, { ref: s.ref || "main", inputs: { mode: "run" } });
-    say("Run started ✓. In a few minutes the Admin Panel shows the session as ACTIVE and the waiting testers are added.", "ok");
+    say(testOnly ? "Starting a test run (checks the session only, changes nothing)…" : "Starting one Internal Testing run…");
+    await gh(s, "POST", `/actions/workflows/${WORKFLOW}/dispatches`, { ref: s.ref || "main", inputs: { mode: testOnly ? "probe" : "run" } });
+    say(testOnly ? "Test run started ✓. In about 2 minutes: green run on GitHub = this phone session works; red = it does not. The live session was not changed." : "Run started ✓. In a few minutes the Admin Panel shows the session as ACTIVE and the waiting testers are added.", "ok");
     $("runs").href = `https://github.com/${s.repo}/actions/workflows/${WORKFLOW}`;
     $("runs").hidden = false;
   } catch (e) {
     say(String(e && e.message ? e.message : e), "err");
   } finally {
-    $("send").disabled = false;
+    $("send").disabled = $("test").disabled = false;
   }
 }
 
@@ -128,7 +131,8 @@ $("open").addEventListener("click", async () => {
   if (!s.testersUrl) return say("Save the Testers URL in Settings first", "err");
   await browser.tabs.create({ url: s.testersUrl });
 });
-$("send").addEventListener("click", checkAndSend);
+$("send").addEventListener("click", () => checkAndSend(false));
+$("test").addEventListener("click", () => checkAndSend(true));
 $("save").addEventListener("click", () => saveSettings().then(() => say("Settings saved ✓", "ok"), (e) => say(e.message, "err")));
 $("forget").addEventListener("click", async () => {
   await browser.storage.local.remove("githubToken");

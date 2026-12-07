@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "AFREET Google re-auth",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Re-authenticates the AFREET Internal Testing worker's Google session from your phone.",
   "browser_specific_settings": {
     "gecko": { "id": "afreet-reauth@afreet.app", "strict_min_version": "120.0" },

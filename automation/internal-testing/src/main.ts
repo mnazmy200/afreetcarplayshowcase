@@ -2,7 +2,8 @@
 //   node src/main.ts run       normal run (GitHub Actions)
 //   node src/main.ts dry-run   opens Play Console, reads the list, plans, changes NOTHING (claimed work is requeued)
 //   node src/main.ts health    read-only Google session check only (no tester changes); also part of every `run`
-//   node src/main.ts emails    sends the held-back opt-in emails once 10 minutes have passed (workflow "Internal Testing emails")
+//   node src/main.ts probe     tests PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST (phone add-on "Test only"); reports nothing
+//   node src/main.ts emails   sends the held-back opt-in emails once 10 minutes have passed (workflow "Internal Testing emails")
 //   node src/main.ts login     LOCAL ONLY: sign in as the dedicated account and save the session for the GitHub secret
 //
 // Environment (GitHub Secrets in CI):
@@ -125,7 +126,18 @@ async function main(): Promise<number> {
     log("emails_done", r);
     return 0;
   }
-  if (mode !== "run" && mode !== "dry-run" && mode !== "health") { console.error("usage: node src/main.ts run|dry-run|health|emails|login|export-profile"); return 64; }
+  if (mode === "probe") {
+    // Tests a session saved by the phone add-on's "Test only" button (PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST)
+    // without touching the live session: opens the Testers page once and prints the verdict.
+    // Reports NOTHING to the server, so the live session status, incidents and alert emails are unaffected.
+    const missingP = ["PLAY_CONSOLE_TESTERS_URL", "PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST"].filter((k) => !env(k));
+    if (missingP.length) { log("config_missing", { missing: missingP }); return 1; }
+    const v = await checkPlayConsoleSession({ testersUrl: env("PLAY_CONSOLE_TESTERS_URL"), storageStateB64: env("PLAY_CONSOLE_STORAGE_STATE_PHONE_TEST") });
+    log("probe_result", v);
+    if (v.result !== "VALID_SESSION") console.log(`::error title=Phone session test failed::${v.result} (${v.code})`);
+    return v.result === "VALID_SESSION" ? 0 : 2;
+  }
+  if (mode !== "run" && mode !== "dry-run" && mode !== "health") { console.error("usage: node src/main.ts run|dry-run|health|probe|emails|login|export-profile"); return 64; }
 
   const needed = mode === "health"
     ? ["INTERNAL_TESTING_WORKER_URL", "INTERNAL_TESTING_WORKER_TOKEN", "PLAY_CONSOLE_TESTERS_URL", "PLAY_CONSOLE_STORAGE_STATE"]
