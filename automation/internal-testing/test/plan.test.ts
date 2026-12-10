@@ -88,3 +88,13 @@ test("extractEmails reads addresses out of editor text; redact hides them", () =
 test("unmanaged count = saved entries this system does not manage", () => {
   assert.equal(unmanagedCount(["a@gmail.com", "B@gmail.com", "c@gmail.com"], ["b@gmail.com"]), 2);
 });
+
+test("limit: a list may grow past 100 only when the server says so (Closed Testing email list)", () => {
+  const current = Array.from({ length: 100 }, (_, i) => `t${i}@example.com`);
+  const adds = [{ id: "n1", email: "new@example.com" }];
+  const internal = planList({ current, adds, removals: [], protected: [], capacity: 2000 });
+  assert.deepEqual(internal.toAdd, []);                         // default limit stays Google's Internal Testing 100
+  assert.equal(internal.deferred.length, 1);
+  const closed = planList({ current, adds, removals: [], protected: [], capacity: 2000, limit: 2000 });
+  assert.deepEqual(closed.toAdd, ["new@example.com"]);
+});

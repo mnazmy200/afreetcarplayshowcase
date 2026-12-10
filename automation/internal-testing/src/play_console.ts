@@ -12,6 +12,7 @@
 //
 // All Play Console selectors are in SEL below: if Google changes the UI, fix them there and run
 // `node src/main.ts dry-run` locally (headed) to check.
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -178,6 +179,7 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
   }
 
   await gotoTesters();
+  const droppedInvalid = new Set<string>();
 
   return {
     async read(opts = {}) {
@@ -204,7 +206,7 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
             await fail("ui_changed", "remove button for an address could not be clicked");
           }
         }
-        await saveEditor(dialog);
+        if (!(await saveEditor(dialog))) await fail("ui_changed", "list editor refused to save the removals (an entry is marked invalid)");
       }
       for (const email of add) {
         const dialog = await openEditor();
@@ -220,17 +222,28 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
           await fail("ui_changed", "address input not found in the list editor");
         }
         await page.waitForTimeout(1000);
-        const invalid = await dialog.getByText(/invalid email address/i).count().catch(() => 0);
         const accepted = await dialog.getByRole("button", { name: `Remove email address ${norm(email)}` }).count().catch(() => 0);
-        if (invalid || !accepted) {
-          // reloading the page discards this editor's unsaved change; go on with the next address
-          await gotoTesters();
-          continue;
-        }
-        await saveEditor(dialog);
+        if (!accepted) { await gotoTesters(); continue; }
+        if (await saveEditor(dialog)) continue;
+        // Play Console refused: some entry is "invalid". Let it drop the invalid entries itself and see which went.
+        const before = new Set((await snapshotEditor(dialog)).fromButtons.map(norm));
+        const dropInvalid = dialog.getByRole("button", { name: /remove invalid emails?/i }).or(dialog.getByText(/^\s*remove invalid emails?\s*$/i));
+        if (!(await dropInvalid.count())) await fail("ui_changed", "list editor refused to save and offers no 'Remove invalid emails'");
+        await dropInvalid.first().click();
+        await page.waitForTimeout(1000);
+        const after = new Set((await snapshotEditor(dialog)).fromButtons.map(norm));
+        const gone = [...before].filter((e) => !after.has(e));
+        const hash = (e: string) => createHash("sha256").update(e).digest("hex").slice(0, 8);
+        console.log(JSON.stringify({ t: new Date().toISOString(), event: "invalid_dropped", count: gone.length,
+          new_address: gone.includes(norm(email)), ids: gone.map(hash) }));
+        const existing = gone.filter((e) => e !== norm(email));
+        if (!existing.length) { await gotoTesters(); continue; }        // only the new address was bad: skip it
+        existing.forEach((e) => droppedInvalid.add(e));                  // an old entry was bad: save without it
+        if (!(await saveEditor(dialog))) await fail("ui_changed", "list editor still refused to save after removing invalid emails");
       }
 
-      async function saveEditor(dialog: ReturnType<typeof page.locator>) {
+      // true = saved; false = Play Console kept the editor open because an entry is invalid
+      async function saveEditor(dialog: ReturnType<typeof page.locator>): Promise<boolean> {
       const save = dialog.getByRole("button", { name: SEL.saveButton });
       if ((await save.count()) !== 1) await fail("ui_changed", "Save changes button not found exactly once in the list editor");
       try {
@@ -264,6 +277,7 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
           // the editor's own text (addresses masked) usually says why it refused to save
           const dlg = await page.locator(SEL.dialog).filter({ has: page.getByRole("heading", { name: SEL.editorHeading }) }).last()
             .innerText().catch(() => "");
+          if (!confirmOpen && /invalid email address/i.test(dlg)) return false;
           said.push(dlg.split("\n").filter((l) => !/@/.test(l)).join(" ").slice(0, 400));
         }
         const text = redact(said.map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean).join(" | ")).slice(0, 300);
@@ -271,8 +285,11 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
           `${text ? `; Play Console says: ${text}` : "; no error text shown"})`);
       }
       await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+      return true;
       }
     },
+
+    droppedInvalid,
 
     async close() {
       await context.close().catch(() => {});

@@ -16,7 +16,7 @@ export class AutomationError extends Error {
   }
 }
 
-export type Work = { locked: boolean; adds?: Item[]; removals?: RemovalItem[]; protected?: string[]; managed?: string[]; capacity?: number };
+export type Work = { locked: boolean; adds?: Item[]; removals?: RemovalItem[]; protected?: string[]; managed?: string[]; capacity?: number; limit?: number };
 export type RunReport = {
   list_size?: number; unmanaged_count?: number;
   added?: string[]; deferred?: string[]; removed?: string[]; rotation_released?: string[];
@@ -41,6 +41,8 @@ export interface TesterList {
   /** Adds and removes the given addresses, leaving every other entry untouched, and saves. */
   apply(add: string[], remove: string[]): Promise<void>;
   close(): Promise<void>;
+  /** Existing entries Play Console marked invalid and dropped itself (not "lost": never restored). */
+  droppedInvalid?: Set<string>;
 }
 
 export type Log = (event: string, fields?: Record<string, unknown>) => void;
@@ -76,15 +78,15 @@ export async function runOnce(o: RunOptions): Promise<RunOutcome> {
 
     list = await o.openList();
     const lst = list;
-    const prot = work.protected ?? [], capacity = work.capacity ?? 100;
+    const prot = work.protected ?? [], capacity = work.capacity ?? 100, limit = work.limit;
     const before = await lst.read();
-    const rot = chooseRotations({ current: before, adds, removals, protected: prot, capacity });
-    const planA = planList({ current: before, adds: [], removals: rot.remove, protected: prot, capacity });
+    const rot = chooseRotations({ current: before, adds, removals, protected: prot, capacity, limit });
+    const planA = planList({ current: before, adds: [], removals: rot.remove, protected: prot, capacity, limit });
     // never add an address that is leaving in this run
     const leaving = new Set(removals.map((r) => norm(r.email)));
     const addsB = adds.filter((a) => !leaving.has(norm(a.email)));
     const blocked = adds.filter((a) => leaving.has(norm(a.email)));
-    const estimate = planList({ current: planA.target, adds: addsB, removals: [], protected: prot, capacity });
+    const estimate = planList({ current: planA.target, adds: addsB, removals: [], protected: prot, capacity, limit });
     o.log("planned", {
       list_size: before.length, to_remove: planA.toRemove.length, to_add: estimate.toAdd.length,
       rotations: rot.remove.filter((r) => r.reason === "rotation").length, rotations_released: rot.released.length,
@@ -104,12 +106,16 @@ export async function runOnce(o: RunOptions): Promise<RunOutcome> {
         await lst.apply(plan.toAdd, plan.toRemove);
         saved = await lst.read({ fresh: true });
       }
+      const dropped = () => lst.droppedInvalid ?? new Set<string>();
       let v = verifyList(saved, plan);
+      v.lostPreserved = v.lostPreserved.filter((e) => !dropped().has(e));
+      if (dropped().size) o.log("invalid_entries_dropped", { count: dropped().size });
       if (v.lostPreserved.length) {
         o.log("restoring_lost_entries", { count: v.lostPreserved.length });
         await lst.apply(v.lostPreserved, []);
         saved = await lst.read({ fresh: true });
         v = verifyList(saved, plan);
+        v.lostPreserved = v.lostPreserved.filter((e) => !dropped().has(e));
         if (v.lostPreserved.length) throw new AutomationError("list_integrity", `${v.lostPreserved.length} existing tester(s) missing after save`);
       }
       if (v.unexpected.length) o.log("unexpected_entries", { count: v.unexpected.length });
@@ -124,7 +130,7 @@ export async function runOnce(o: RunOptions): Promise<RunOutcome> {
     }
 
     // phase 2: add only into slots that are free on the list as it was actually saved
-    const planB = planList({ current: a1.saved, adds: addsB, removals: [], protected: prot, capacity });
+    const planB = planList({ current: a1.saved, adds: addsB, removals: [], protected: prot, capacity, limit });
     const a2 = await save(planB, a1.saved);
     const saved = a2.saved, v = a2.v;
 

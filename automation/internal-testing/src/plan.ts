@@ -26,6 +26,7 @@ export type PlanInput = {
   removals: Item[];         // claimed expired testers
   protected: string[];      // must never leave the list
   capacity: number;
+  limit?: number;           // hard size limit of the list (Internal Testing: 100; a Closed Testing email list: 2000)
 };
 
 export type Plan = {
@@ -40,7 +41,7 @@ export type Plan = {
 };
 
 export function planList(input: PlanInput): Plan {
-  const cap = Math.min(Math.max(Math.floor(input.capacity), 0), GOOGLE_LIMIT);
+  const cap = Math.min(Math.max(Math.floor(input.capacity), 0), input.limit ?? GOOGLE_LIMIT);
   const current = new Set(input.current.map(norm));
   const prot = new Set(input.protected.map(norm));
 
@@ -83,9 +84,9 @@ export type RemovalItem = Item & { reason?: "expired" | "admin" | "rotation" };
  *   needed = (list after expiry/manual removals) + (new addresses not on it) - capacity
  * Protected addresses are never removed (released), whatever the server asked.
  */
-export function chooseRotations(input: { current: string[]; adds: Item[]; removals: RemovalItem[]; protected: string[]; capacity: number }):
+export function chooseRotations(input: { current: string[]; adds: Item[]; removals: RemovalItem[]; protected: string[]; capacity: number; limit?: number }):
   { remove: RemovalItem[]; released: RemovalItem[]; needed: number } {
-  const cap = Math.min(Math.max(Math.floor(input.capacity), 0), GOOGLE_LIMIT);
+  const cap = Math.min(Math.max(Math.floor(input.capacity), 0), input.limit ?? GOOGLE_LIMIT);
   const prot = new Set(input.protected.map(norm));
   const fixed = input.removals.filter((r) => r.reason !== "rotation");
   const rotation = input.removals.filter((r) => r.reason === "rotation");
