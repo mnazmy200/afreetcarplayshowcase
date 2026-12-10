@@ -228,7 +228,7 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
       }
       // Play Console refuses to save while any address is marked invalid ("1 invalid email address").
       // Drop those with its own button: the run then reports them as add_failed and the rest are saved.
-      const dropInvalid = dialog.getByRole("button", { name: /remove invalid emails?/i }).or(dialog.getByText(/^s*remove invalid emails?s*$/i));
+      const dropInvalid = dialog.getByRole("button", { name: /remove invalid emails?/i }).or(dialog.getByText(/^\s*remove invalid emails?\s*$/i));
       if (await dropInvalid.count()) {
         await dropInvalid.first().click().catch(() => {});
         await page.waitForTimeout(500);
