@@ -189,50 +189,48 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
     },
 
     async apply(add, remove) {
-      const dialog = await openEditor();
-      for (const email of remove) {
-        // exact accessible name only: can never match "Delete email list" or any other button
-        const button = dialog.getByRole("button", { name: `Remove email address ${email}`, exact: true });
-        if ((await button.count()) !== 1) await fail("ui_changed", "remove button for an address not found exactly once in the list editor");
-        try {
-          await button.click();
-        } catch {
-          await fail("ui_changed", "remove button for an address could not be clicked");
+      // removals in one save; then every new address in its OWN save. Play Console refuses to save the
+      // whole list while one address is "invalid", so a bad address now only fails itself: it is skipped,
+      // the run re-reads the list, sees it missing and reports it as add_failed.
+      if (remove.length) {
+        const dialog = await openEditor();
+        for (const email of remove) {
+          // exact accessible name only: can never match "Delete email list" or any other button
+          const button = dialog.getByRole("button", { name: `Remove email address ${email}`, exact: true });
+          if ((await button.count()) !== 1) await fail("ui_changed", "remove button for an address not found exactly once in the list editor");
+          try {
+            await button.click();
+          } catch {
+            await fail("ui_changed", "remove button for an address could not be clicked");
+          }
         }
+        await saveEditor(dialog);
       }
-      if (add.length) {
+      for (const email of add) {
+        const dialog = await openEditor();
         const input = dialog.getByRole("textbox", { name: SEL.addInput }).first();
         const anyInput = dialog.locator("input[type='email'], input[type='text'], textarea").first();
         const box = (await input.count()) ? input : anyInput;
-        // one address at a time, each confirmed by its own "Remove email address <x>" row appearing:
-        // a comma-joined batch left the editor unsaveable (Save changes > Save did nothing) on 2026-12-10
-        for (const email of add) {
-          try {
-            await box.click();
-            await box.fill("");
-            await box.pressSequentially(email, { delay: 15 });
-            await box.press("Enter");
-          } catch {
-            await fail("ui_changed", "address input not found in the list editor");
-          }
-          const row = dialog.getByRole("button", { name: `Remove email address ${norm(email)}`, exact: false });
-          try {
-            await row.first().waitFor({ state: "attached", timeout: 10_000 });
-          } catch {
-            const said = await dialog.locator(SEL.errorText).allInnerTexts().catch(() => [] as string[]);
-            const text = redact(said.map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean).join(" | ")).slice(0, 300);
-            await fail("ui_changed", `an address was not accepted by the list editor${text ? `; Play Console says: ${text}` : ""}`);
-          }
-          await page.waitForTimeout(250);
+        try {
+          await box.click();
+          await box.fill("");
+          await box.pressSequentially(email, { delay: 15 });
+          await box.press("Enter");
+        } catch {
+          await fail("ui_changed", "address input not found in the list editor");
         }
+        await page.waitForTimeout(1000);
+        const invalid = await dialog.getByText(/invalid email address/i).count().catch(() => 0);
+        const accepted = await dialog.getByRole("button", { name: `Remove email address ${norm(email)}` }).count().catch(() => 0);
+        if (invalid || !accepted) {
+          // reloading the page discards this editor's unsaved change; go on with the next address
+          await gotoTesters();
+          continue;
+        }
+        await saveEditor(dialog);
       }
-      // Play Console refuses to save while any address is marked invalid ("1 invalid email address").
-      // Drop those with its own button: the run then reports them as add_failed and the rest are saved.
-      const dropInvalid = dialog.getByRole("button", { name: /remove invalid emails?/i }).or(dialog.getByText(/^\s*remove invalid emails?\s*$/i));
-      if (await dropInvalid.count()) {
-        await dropInvalid.first().click().catch(() => {});
-        await page.waitForTimeout(500);
-      }
+
+      async function saveEditor(dialog: ReturnType<typeof page.locator>) {
       const save = dialog.getByRole("button", { name: SEL.saveButton });
       if ((await save.count()) !== 1) await fail("ui_changed", "Save changes button not found exactly once in the list editor");
       try {
@@ -273,6 +271,7 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
           `${text ? `; Play Console says: ${text}` : "; no error text shown"})`);
       }
       await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+      }
     },
 
     async close() {
