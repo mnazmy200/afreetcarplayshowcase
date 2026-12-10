@@ -204,11 +204,26 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
         const input = dialog.getByRole("textbox", { name: SEL.addInput }).first();
         const anyInput = dialog.locator("input[type='email'], input[type='text'], textarea").first();
         const box = (await input.count()) ? input : anyInput;
-        try {
-          await box.fill(add.join(", "));
-          await box.press("Enter");
-        } catch {
-          await fail("ui_changed", "address input not found in the list editor");
+        // one address at a time, each confirmed by its own "Remove email address <x>" row appearing:
+        // a comma-joined batch left the editor unsaveable (Save changes > Save did nothing) on 2026-12-10
+        for (const email of add) {
+          try {
+            await box.click();
+            await box.fill("");
+            await box.pressSequentially(email, { delay: 15 });
+            await box.press("Enter");
+          } catch {
+            await fail("ui_changed", "address input not found in the list editor");
+          }
+          const row = dialog.getByRole("button", { name: `Remove email address ${norm(email)}`, exact: false });
+          try {
+            await row.first().waitFor({ state: "attached", timeout: 10_000 });
+          } catch {
+            const said = await dialog.locator(SEL.errorText).allInnerTexts().catch(() => [] as string[]);
+            const text = redact(said.map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean).join(" | ")).slice(0, 300);
+            await fail("ui_changed", `an address was not accepted by the list editor${text ? `; Play Console says: ${text}` : ""}`);
+          }
+          await page.waitForTimeout(250);
         }
       }
       const save = dialog.getByRole("button", { name: SEL.saveButton });
@@ -240,6 +255,12 @@ export async function openPlayConsoleList(cfg: PlayConsoleConfig): Promise<Teste
         const confirmOpen = await confirmHeading.first().isVisible().catch(() => false);
         const editorOpen = await page.getByRole("heading", { name: SEL.editorHeading }).first().isVisible().catch(() => false);
         const said = await page.locator(SEL.errorText).allInnerTexts().catch(() => [] as string[]);
+        if (editorOpen) {
+          // the editor's own text (addresses masked) usually says why it refused to save
+          const dlg = await page.locator(SEL.dialog).filter({ has: page.getByRole("heading", { name: SEL.editorHeading }) }).last()
+            .innerText().catch(() => "");
+          said.push(dlg.split("\n").filter((l) => !/@/.test(l)).join(" ").slice(0, 400));
+        }
         const text = redact(said.map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean).join(" | ")).slice(0, 300);
         await fail("ui_changed", `saving the email list did not complete (${confirmOpen ? "confirmation still open" : editorOpen ? "editor still open" : "dialogs closed late"}` +
           `${text ? `; Play Console says: ${text}` : "; no error text shown"})`);
