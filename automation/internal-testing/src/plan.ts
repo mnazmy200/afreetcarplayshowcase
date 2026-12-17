@@ -127,6 +127,16 @@ export function verifyList(saved: string[], plan: Plan): Verification {
   };
 }
 
+/**
+ * Testers the server believes are on the list but who are not (e.g. removed by hand in Play Console).
+ * Rotating one of them out frees no place. Addresses being added, and expiry / manual removals, are handled
+ * by the run itself and are not reported here.
+ */
+export function missingManaged(current: string[], managed: string[], adds: Item[], removals: RemovalItem[]): string[] {
+  const skip = new Set([...current, ...adds.map((a) => a.email), ...removals.filter((r) => r.reason !== "rotation").map((r) => r.email)].map(norm));
+  return [...new Set(managed.map(norm))].filter((e) => !skip.has(e)).sort();
+}
+
 /** Saved entries this system does not manage (added by hand in Play Console). */
 export function unmanagedCount(saved: string[], managed: string[]): number {
   const m = new Set(managed.map(norm));

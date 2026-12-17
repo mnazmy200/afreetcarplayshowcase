@@ -28,6 +28,7 @@ export function httpApi(url: string, token: string, fetchImpl: typeof fetch = fe
     preview: (runId) => call({ action: "preview", run_id: runId }) as Promise<Work>,
     begin: (runId) => call({ action: "begin", run_id: runId }) as Promise<Work>,
     heartbeat: async (runId) => { await call({ action: "heartbeat", run_id: runId }); },
+    reconcile: (runId, missing, listSize) => call({ action: "reconcile", run_id: runId, missing, list_size: listSize }) as Promise<Work & { skipped?: boolean; reconciled?: number }>,
     checkpoint: async (runId, result: RemovalReport) => { await call({ action: "checkpoint", run_id: runId, result }); },
     finish: (runId, result: RunReport) => call({ action: "finish", run_id: runId, result }),
     abort: async (runId, code, message) => {

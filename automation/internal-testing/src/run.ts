@@ -1,10 +1,11 @@
 // One worker run, in two phases so a new tester is never added before room was verifiably made:
 //   lock -> read the real list -> decide which rotation picks are really needed
+//   (testers the server counts but who are not on the list are reported first; the server then picks again)
 //   phase 1: remove (expired, manual, rotation) -> re-read -> verify -> checkpoint (removals recorded)
 //   phase 2: add only into slots free on the RE-READ list -> re-read -> verify -> finish (emails)
 // Everything external is injected (server API, browser), so the whole flow is unit-tested without Google
 // or Supabase.
-import { chooseRotations, type Item, norm, type Plan, planList, redact, type RemovalItem, unmanagedCount, verifyList } from "./plan.ts";
+import { chooseRotations, type Item, missingManaged, norm, type Plan, planList, redact, type RemovalItem, unmanagedCount, verifyList } from "./plan.ts";
 
 /** A stop that needs a person (sign-in, MFA, CAPTCHA) or a code fix (Play Console UI changed). */
 export class AutomationError extends Error {
@@ -29,6 +30,8 @@ export interface Api {
   preview(runId: string): Promise<Work>;
   begin(runId: string): Promise<Work>;
   heartbeat(runId: string): Promise<void>;
+  /** Reports testers the server counts but who are not on the real list; returns the work picked again (keeps the lock). */
+  reconcile?(runId: string, missing: string[], listSize: number): Promise<Work & { skipped?: boolean; reconciled?: number }>;
   /** Records verified removals (keeps the lock, sends no email). Called before any tester is added. */
   checkpoint(runId: string, result: RemovalReport): Promise<void>;
   finish(runId: string, result: RunReport): Promise<{ invited: number; emails: { sent: number; failed: number } }>;
@@ -60,12 +63,12 @@ export type RunOutcome = { exitCode: 0 | 1 | 2; status: string; counts?: Record<
 
 export async function runOnce(o: RunOptions): Promise<RunOutcome> {
   // dry run: read-only preview, and nothing is ever reported back (zero database writes, zero emails)
-  const work = o.dryRun ? await o.api.preview(o.runId) : await o.api.begin(o.runId);
+  let work = o.dryRun ? await o.api.preview(o.runId) : await o.api.begin(o.runId);
   if (!work.locked) {
     o.log("skipped_locked");
     return { exitCode: 0, status: "locked_by_other_run" };
   }
-  const adds = work.adds ?? [], removals = work.removals ?? [];
+  let adds = work.adds ?? [], removals = work.removals ?? [];
   const beat = o.dryRun ? undefined : setInterval(() => { o.api.heartbeat(o.runId).catch(() => {}); }, o.heartbeatMs ?? 60_000);
   let list: TesterList | null = null;
   try {
@@ -78,8 +81,25 @@ export async function runOnce(o: RunOptions): Promise<RunOutcome> {
 
     list = await o.openList();
     const lst = list;
+    let before = await lst.read();
+    const missing = missingManaged(before, work.managed ?? [], adds, removals);
+    if (missing.length) o.log("missing_on_play", { count: missing.length });
+    if (missing.length && !o.dryRun && o.api.reconcile) {
+      // read twice: a half-loaded page must never make testers look missing
+      const again = await lst.read({ fresh: true });
+      const same = again.length === before.length && again.every((e) => before.includes(e));
+      before = again;
+      if (!same) o.log("reconcile_skipped", { reason: "list_changed_between_reads" });
+      else {
+        const w = await o.api.reconcile(o.runId, missing, before.length);
+        if (w.skipped) o.log("reconcile_skipped", { reason: "server" });
+        else {
+          work = w; adds = w.adds ?? []; removals = w.removals ?? [];
+          o.log("reconciled", { count: w.reconciled ?? 0 });
+        }
+      }
+    }
     const prot = work.protected ?? [], capacity = work.capacity ?? 100, limit = work.limit;
-    const before = await lst.read();
     const rot = chooseRotations({ current: before, adds, removals, protected: prot, capacity, limit });
     const planA = planList({ current: before, adds: [], removals: rot.remove, protected: prot, capacity, limit });
     // never add an address that is leaving in this run
